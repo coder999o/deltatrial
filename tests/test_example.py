@@ -38,12 +38,34 @@ class CollectorTests(unittest.TestCase):
             capture_output=True, text=True, timeout=30,
         )
 
+    def review(self):
+        return subprocess.run(
+            [sys.executable, "-m", "deltatrial", "verify",
+             "--plan", self.out / "plan.json", "--evidence", self.out / "evidence.json"],
+            cwd=EXAMPLE.parents[1], capture_output=True, text=True, timeout=10,
+        )
+
     def test_both_phases_have_fresh_alternating_observations(self):
         result = self.collect("indexed")
         self.assertEqual(result.returncode, 0, result.stderr)
         plan = json.loads((self.out / "plan.json").read_text(encoding="utf-8"))
         evidence = json.loads((self.out / "evidence.json").read_text(encoding="utf-8"))
         a, b = plan["baseline"], plan["candidate"]
+        # Compute the verdict from raw integer times, without assuming a fast host.
+        batches = []
+        for phase in ("initial", "confirmation"):
+            runs = evidence[phase]
+            times = [{r["version"]: r["elapsed_ns"] for r in runs[i:i + 2]}
+                     for i in range(0, len(runs), 2)]
+            batches.append([5 * t[b] <= 4 * t[a] for t in times])
+        expected = "INCONCLUSIVE"
+        if not any(batches[0]):
+            expected = "BELOW_THRESHOLD"
+        elif all(batches[0]) and all(batches[1]):
+            expected = "VERIFIED"
+        result = self.review()
+        self.assertEqual(result.returncode, 0 if expected == "VERIFIED" else 1, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["decision"], expected)
         ids = set()
         for phase in ("initial", "confirmation"):
             runs = evidence[phase]
@@ -66,6 +88,9 @@ class CollectorTests(unittest.TestCase):
         baseline, wrong = evidence["initial"][:2]
         self.assertEqual(baseline["records"], wrong["records"])
         self.assertNotEqual(baseline["output_sha256"], wrong["output_sha256"])
+        review = self.review()
+        self.assertEqual(review.returncode, 1, review.stderr)
+        self.assertEqual(json.loads(review.stdout)["decision"], "REJECTED")
         retry = self.collect("indexed")
         self.assertEqual(retry.returncode, 2)
         self.assertIn("output exists", retry.stderr)

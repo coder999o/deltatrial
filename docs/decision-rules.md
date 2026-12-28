@@ -52,6 +52,9 @@ does not execute commands from either file or modify the experiment.
 JSON reports contain a schema version, experiment name, implementation IDs,
 plan fingerprint, threshold, decision, reasons and two phase summaries.
 Each complete pair includes IDs, order, raw times, percentage reduction and
-threshold result. Missing times yield null comparisons. Phase summaries use
+threshold result. The pair's `correct` field is true when both runs match
+the reference, false for a detected mismatch, and null if a required check
+is unavailable without a known mismatch. Reasons group repeated issues by
+phase and identify the first affected run. Missing times yield null comparisons. Phase summaries use
 only pairs with both times, even if correctness failed. Always check the
 decision before interpreting timing data. Keep both inputs alongside the report.

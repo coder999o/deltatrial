@@ -5,7 +5,32 @@ from statistics import median
 from .validation import Invalid, validate_evidence, validate_plan
 
 
-def _summarize(plan, runs):
+def _check_outputs(plan, phase, runs, failures, missing):
+    by_issue = {}
+    correct = [True] * plan["pairs"]
+    for i, run in enumerate(runs):
+        for key in ("elapsed_ns", "records", "output_sha256"):
+            if run[key] is None:
+                if key != "elapsed_ns" and correct[i // 2] is True:
+                    correct[i // 2] = None
+                issue = f"missing {key}"
+                failed = False
+            elif key in plan["expected"] and run[key] != plan["expected"][key]:
+                issue = f"{key} differs from reference"
+                if run["version"] == plan["baseline"]:
+                    raise Invalid(f"baseline {phase} {run['id']}: {issue}")
+                correct[i // 2] = False
+                failed = True
+            else:
+                continue
+            by_issue.setdefault((failed, issue), []).append(run["id"])
+    for (failed, issue), ids in by_issue.items():
+        target = failures if failed else missing
+        target.append(f"{phase}: {issue} ({len(ids)} affected, first run {ids[0]})")
+    return correct
+
+
+def _summarize(plan, runs, correct):
     pairs = []
     reductions = []
     for i in range(0, len(runs) - 1, 2):
@@ -23,7 +48,7 @@ def _summarize(plan, runs):
             "pair": i // 2 + 1, "order": "AB" if i % 4 == 0 else "BA",
             "baseline_id": a["id"], "candidate_id": b["id"],
             "baseline_ns": base, "candidate_ns": candidate,
-            "reduction_pct": reduction, "threshold_met": met,
+            "correct": correct[i // 2], "reduction_pct": reduction, "threshold_met": met,
         })
     return {
         "pairs": pairs,
@@ -42,16 +67,8 @@ def review(plan: dict, evidence: dict) -> dict:
         runs = evidence[phase]
         if len(runs) != plan["pairs"] * 2 and (runs or phase == "initial"):
             missing.append(f"{phase}: {len(runs)} of {plan['pairs'] * 2} runs recorded")
-        for run in runs:
-            for key in ("elapsed_ns", "records", "output_sha256"):
-                if run[key] is None:
-                    missing.append(f"{phase} {run['id']}: missing {key}")
-                elif key in plan["expected"] and run[key] != plan["expected"][key]:
-                    mismatch = f"{phase} {run['id']}: {key} differs from reference"
-                    if run["version"] == plan["baseline"]:
-                        raise Invalid(f"baseline {mismatch}")
-                    failures.append(mismatch)
-        phases[phase] = _summarize(plan, runs)
+        correct = _check_outputs(plan, phase, runs, failures, missing)
+        phases[phase] = _summarize(plan, runs, correct)
 
     decision, reasons = _decide(phases, failures, missing)
     return {

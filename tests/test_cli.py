@@ -200,3 +200,30 @@ class CommandTests(unittest.TestCase):
         ):
             with self.subTest(name=name):
                 self.check_decision(plan, payload, "INVALID")
+
+    def test_report_distinguishes_correctness_from_speed_per_pair(self):
+        plan, evidence = experiment()
+        for run in evidence["initial"] + evidence["confirmation"]:
+            if run["version"] == "B":
+                run["output_sha256"] = "c" * 64
+        report = json.loads(self.invoke(plan, evidence).stdout)
+        self.assertEqual(report["decision"], "REJECTED")
+        for phase in ("initial", "confirmation"):
+            for pair in report[phase]["pairs"]:
+                self.assertIs(pair["threshold_met"], True)
+                self.assertIs(pair["correct"], False)
+        md = self.invoke(plan, evidence, "report").stdout
+        self.assertEqual(md.count("| Fail | Met |"), 4)
+        self.assertIn("initial-1", md)
+        self.assertEqual(md.count("output_sha256"), 2)
+
+    def test_missing_output_and_missing_elapsed_are_separate(self):
+        plan, evidence = experiment()
+        evidence["initial"][0]["output_sha256"] = None
+        evidence["initial"][3]["elapsed_ns"] = None
+        report = json.loads(self.invoke(plan, evidence).stdout)
+        first, second = report["initial"]["pairs"]
+        self.assertIsNone(first["correct"])
+        self.assertIs(first["threshold_met"], True)
+        self.assertIs(second["correct"], True)
+        self.assertIsNone(second["threshold_met"])
