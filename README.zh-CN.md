@@ -2,7 +2,7 @@
 
 **一段代码跑得更快，总金额也对，却把钱记到了别人的账户上。你会合并它吗？**
 
-DeltaTrial 用独立参考答案逐项检查结果，再用两批配对测量验证耗时变化。
+DeltaTrial 用独立参考答案核对记录数和完整输出摘要，再用两批配对测量验证耗时变化。
 评审者拿到实验计划和观测记录，就能在自己的可信副本中复算结论，无需运行贡献者的代码。
 
 [English](README.md) · [决策规则](docs/decision-rules.md) · [数据格式](docs/experiment-format.md) · [Codex Skill](skills/deltatrial/SKILL.md)
@@ -11,7 +11,8 @@ DeltaTrial 用独立参考答案逐项检查结果，再用两批配对测量验
 
 在仓库根目录使用 Python 3.11 或更新版本，无需安装第三方依赖、联网或调用模型。
 示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
-交易笔数、账户数和总额都没变。独立的排序分组算法会逐账户核对余额。
+交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。报告能指出哪次测量的摘要有误，
+具体错在哪个账户可查看[示例说明](examples/batch-processing/)。
 
 ```sh
 mkdir -p .trials
@@ -40,6 +41,9 @@ python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials
 
 ## 复核已有证据
 
+向提交者索取两份 JSON 文件、代码版本和[采集说明](docs/experiment-format.md#what-to-share-with-a-reviewer)。
+在可信的 DeltaTrial 副本中运行命令，将示例路径替换为收到的文件路径。
+
 ```sh
 python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
 ```
@@ -52,5 +56,15 @@ python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials
 参照[采集示例](examples/batch-processing/)替换基线、候选和参考算法，
 保留失败记录并按[数据格式](docs/experiment-format.md)生成两份文件。
 首版支持一组基线与候选，主指标为耗时。
+
+## 让 Codex 评审结果
+
+在可信的项目目录中直接引用仓库内的指令即可，无需覆盖个人 Skill。
+
+```text
+请按 skills/deltatrial/SKILL.md 复核 .trials/indexed/plan.json 和
+.trials/indexed/evidence.json。现有证据支持哪些结论？合并前还需检查什么？
+仅评审，不重新运行基准测试。
+```
 
 由 [@coder999o](https://github.com/coder999o) 维护，采用 [Apache-2.0](LICENSE) 许可证。

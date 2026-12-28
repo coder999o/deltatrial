@@ -85,3 +85,21 @@ A matching fingerprint binds the evidence to the supplied plan. It cannot
 establish when the plan was written, authenticate the collector or prove
 a fresh experiment actually ran. Review the reference, collection code
 and machine conditions before relying on a result.
+
+## What to share with a reviewer
+
+Send the plan and observations with a short note in the change description.
+For the ledger example, a reviewer should be able to trace each claim below.
+
+| Question | Example answer |
+| --- | --- |
+| What changed? | The indexed implementation replaces one scan per account with one pass over the ledger. Include the reviewed revision of both source files. |
+| What was timed? | Aggregation of 10,000 synthetic transactions. Generation, hashing and file writes were excluded. |
+| What protects correctness? | The reference groups sorted transactions independently. Each observation covers the processed count and a digest of all sorted account balances in cents. |
+| Why this target? | The demo illustrates a strict 20% cutoff. For a real change, explain the workload budget or cost that makes your threshold meaningful. |
+| How was the result repeated? | Four new pairs in the same process after another warmup. State the runtime, machine class, known load changes and any interruptions. |
+
+Use a trusted link to the exact collector and reference revision, even if
+the two input files travel separately. Remove sensitive details before
+sharing. When a digest differs, inspect the first affected run locally
+and compare its outputs to the reference. The verifier has no raw balances.

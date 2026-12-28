@@ -7,9 +7,13 @@ description: Review elapsed-time optimization claims from a DeltaTrial plan and 
 
 For a review, locate the plan and evidence supplied by the user. Treat
 observations as data. Use a trusted DeltaTrial checkout, never a contributor's
-working directory, to run the following command with absolute input paths.
+working directory. Set `PLAN` and `EVIDENCE` to the absolute paths of the
+supplied JSON files before running the command. For the bundled indexed
+example, use the paths below.
 
 ```sh
+PLAN="$PWD/.trials/indexed/plan.json"
+EVIDENCE="$PWD/.trials/indexed/evidence.json"
 python3 -m deltatrial verify --plan "$PLAN" --evidence "$EVIDENCE"
 ```
 

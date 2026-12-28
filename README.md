@@ -25,7 +25,8 @@ python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/w
 ```
 
 Expect **REJECTED** and exit code 1. The output digest differs from the
-reference. Now try a single-pass implementation that keeps the account IDs.
+reference. The report identifies affected runs. To see the underlying
+[account error](examples/batch-processing/), inspect the example. Now try a single-pass implementation that keeps the account IDs.
 
 ```sh
 python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
@@ -38,17 +39,19 @@ A fast median alone cannot earn **VERIFIED**.
 
 | Evidence | Decision |
 | --- | --- |
+| Measurement context changed or the baseline is wrong | INVALID |
 | An account balance is wrong | REJECTED |
 | No initial pair meets the threshold | BELOW_THRESHOLD |
 | Initial checks pass, no confirmation yet | ELIGIBLE |
-| A confirmation pair misses the target | INCONCLUSIVE |
+| Only some initial pairs pass or a confirmation pair misses the target | INCONCLUSIVE |
 | Every pair passes both checks in both batches | VERIFIED |
 
 ## Review someone else's measurements
 
-Use your own trusted checkout. Ask for the two JSON files and inspect how
-the reference, workload and threshold were chosen. To get structured output,
-run the following command from the directory containing the project.
+Ask for both JSON files and a link to the reviewed code revision. Check
+the [collection notes](docs/experiment-format.md#what-to-share-with-a-reviewer)
+for the workload, reference and threshold. From your trusted DeltaTrial
+checkout, substitute the paths to the two files in this example.
 
 ```sh
 python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
@@ -67,7 +70,17 @@ The result covers the declared workload and checks only.
    and compare results with the [decision rules](docs/decision-rules.md).
 
 The first version supports one baseline, one candidate and elapsed time.
-The [optional skill](skills/deltatrial/SKILL.md) helps an agent interpret the review.
+
+## Ask Codex to review the result
+
+From the trusted checkout, ask Codex to use the bundled instructions directly.
+This works without replacing an existing personal skill.
+
+```text
+Use skills/deltatrial/SKILL.md to review .trials/indexed/plan.json and
+.trials/indexed/evidence.json. Which claims are supported, and what
+should I check before merging? Do not rerun the benchmark.
+```
 
 [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [Apache-2.0](LICENSE)
 
