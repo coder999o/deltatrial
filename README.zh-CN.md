@@ -84,6 +84,10 @@ collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
 ```
 
 [完整示例](docs/collect.md)演示如何验证事件去重后的顺序和处理数量。每次采集需要一个新目录。
+如需先评审初测结果，可用 `initial_only=True`。初测判为 `ELIGIBLE` 后，
+通过 [`confirm_from`](docs/collect.md#confirm-a-saved-first-batch) 指定初测目录，只运行复验。
+新目录会保留两批数据，原始文件保持不变。
+
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 
 ## 让 Codex 评审结果

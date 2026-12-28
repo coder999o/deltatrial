@@ -33,8 +33,28 @@ python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials
 The baseline scans the ledger once per account. The indexed version adds
 each transaction directly to its account. Look for `VERIFIED` (exit 0)
 if every timed pair meets the 20% reduction target. Actual times vary.
-Add `--initial-only` to the collection command with another new directory
-to see how a passing first round stops at `ELIGIBLE` pending confirmation.
+
+## Review before confirmation
+
+To split the two phases, start with a fresh directory under `.trials`.
+The first report exits with code 1 even when it says `ELIGIBLE`.
+
+```sh
+mkdir -p .trials &&
+python3 examples/batch-processing/collect.py --candidate indexed --initial-only --out .trials/first &&
+python3 -m deltatrial report --plan .trials/first/plan.json --evidence .trials/first/evidence.json
+```
+
+If the decision is `ELIGIBLE`, keep the same runtime and workload and
+measure only the confirmation batch in a new process.
+
+```sh
+python3 examples/batch-processing/collect.py --candidate indexed --confirm-from .trials/first --out .trials/combined &&
+python3 -m deltatrial report --plan .trials/combined/plan.json --evidence .trials/combined/evidence.json
+```
+
+The combined evidence includes the original observations. The source
+directory stays unchanged. Keep both directories for review.
 
 ## What gets measured
 
@@ -45,8 +65,8 @@ with a monotonic nanosecond timer. Data generation, output checks and file
 writes are outside the timer.
 
 Each phase warms up both implementations twice and measures four pairs
-in AB, BA, AB, BA order. Confirmation uses fresh calls in the same process
-on the same input. It tests repeatability on this machine and workload.
+in AB, BA, AB, BA order. By default, confirmation uses fresh calls in the
+same process on the same input. It tests repeatability on this machine and workload.
 The environment digest covers OS, release, architecture and Python runtime.
 It cannot detect a competing workload or prove machine identity.
 

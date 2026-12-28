@@ -76,6 +76,52 @@ IDs as the processed count would fail the reference check. To try another
 failure, reverse the candidate's list and collect in a new directory. The
 record count will still match, but the changed order will yield **REJECTED**.
 
+## Confirm a saved first batch
+
+If you want to review the first batch before spending time on confirmation,
+replace the final `collect(...)` call in the example with the following call.
+
+```python
+collect(plan, baseline=scan, candidate=indexed, encode=encode,
+        initial_only=True, out="first")
+```
+
+Run the script and inspect the result. An **ELIGIBLE** report exits with
+code 1 because the change still needs fresh measurements.
+
+```sh
+python3 compare_events.py &&
+python3 -m deltatrial report --plan first/plan.json --evidence first/evidence.json
+```
+
+Only for **ELIGIBLE**, replace the call with the one below. Use the same
+trusted implementations and plan. Check the runtime, input, reference and
+timing conditions again before collecting.
+
+```python
+collect(plan, baseline=scan, candidate=indexed, encode=encode,
+        confirm_from="first", out="combined")
+```
+
+```sh
+python3 compare_events.py &&
+python3 -m deltatrial report --plan combined/plan.json --evidence combined/evidence.json
+```
+
+The collector checks the saved plan against the supplied plan and recomputes
+the initial decision before creating the output directory or invoking any
+callbacks. It copies the original observations into the new evidence and
+runs only the confirmation warmups and pairs. Review the combined files.
+Choose a new output directory outside the source tree. The original files
+remain unchanged. A plan mismatch, an incomplete first
+batch or any existing confirmation observations block collection. You
+cannot combine `initial_only=True` and `confirm_from`.
+
+The check compares declared IDs and evidence. It cannot detect a changed
+function behind the same ID or another confirmation stored elsewhere.
+Retain all attempts. Never repeat confirmation until a favorable result
+appears. If conditions change, start a new comparison.
+
 ## Adapt the measurement
 
 - **Freeze the task.** Use the [v1 plan](experiment-format.md), including
@@ -94,7 +140,7 @@ record count will still match, but the changed order will yield **REJECTED**.
 - **Budget calls.** Each implementation runs `warmup + pairs` times per
   phase. Warmups are untimed. The default runs two phases in one process.
   Pass `initial_only=True` for one phase. This can yield ELIGIBLE but cannot
-  yield VERIFIED. For a complete comparison, collect both batches afresh.
+  yield VERIFIED. Use `confirm_from` for a later confirmation phase.
 - **Handle failure.** Use a new directory under a trusted existing parent.
   A collision fails before executing the workload. Callback errors abort
   collection and propagate without retry. The collector attempts to save

@@ -51,7 +51,7 @@ def make_plan(rows, candidate):
     }
 
 
-def collect(out, candidate, initial_only):
+def collect(out, candidate, initial_only, *, confirm_from=None):
     rows = ledger.transactions()
     function = CANDIDATES[candidate]
     collect_pairs(
@@ -61,6 +61,7 @@ def collect(out, candidate, initial_only):
         encode=encode_balances,
         out=out,
         initial_only=initial_only,
+        confirm_from=confirm_from,
     )
 
 

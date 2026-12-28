@@ -1,0 +1,165 @@
+"""Exercise confirmation from a saved first batch without rerunning it."""
+
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from deltatrial.collect import collect
+from deltatrial.decision import review
+from tests.test_cli import experiment, plan_digest
+
+
+class ConfirmationTests(unittest.TestCase):
+    def setUp(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.source, self.out = root / "initial", root / "confirmed"
+        self.source.mkdir()
+        self.plan, self.evidence = experiment()
+        self.plan["context"]["warmup"] = 1
+        self.plan["expected"]["output_sha256"] = sha256(b"answer").hexdigest()
+        self.evidence["plan_sha256"] = plan_digest(self.plan)
+        for phase in ("initial", "confirmation"):
+            for run in self.evidence[phase]:
+                run["context"] = self.plan["context"].copy()
+                run.update(self.plan["expected"])
+        self.previous = self.evidence["confirmation"]
+        self.evidence["confirmation"] = []
+        self.save(self.plan, self.evidence)
+
+    def save(self, plan, evidence):
+        for name, obj in (("plan", plan), ("evidence", evidence)):
+            (self.source / f"{name}.json").write_text(json.dumps(obj), encoding="utf-8")
+
+    def snapshot(self):
+        return {p.name: p.read_bytes() for p in self.source.iterdir()}
+
+    def confirm(self, baseline, candidate, **kwargs):
+        before = self.snapshot()
+        try:
+            collect(self.plan, baseline=baseline, candidate=candidate, encode=str.encode,
+                    confirm_from=self.source, out=self.out, **kwargs)
+        finally:
+            self.assertEqual(self.snapshot(), before)
+
+    def test_only_confirmation_is_measured_after_fresh_warmups(self):
+        calls = []
+        now = 0
+
+        def run(version):
+            nonlocal now
+            calls.append(version)
+            now += 100 if version == "A" else 80
+            return 50, "answer"
+
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=lambda: now):
+            self.confirm(lambda: run("A"), lambda: run("B"))
+        self.assertEqual("".join(calls), "ABABBA")
+        self.assertEqual(json.loads((self.out / "plan.json").read_bytes()), self.plan)
+        saved = json.loads((self.out / "evidence.json").read_bytes())
+        self.assertEqual(saved["initial"], self.evidence["initial"])
+        self.assertEqual([r["version"] for r in saved["confirmation"]], list("ABBA"))
+        self.assertEqual(len({r["id"] for r in saved["initial"] + saved["confirmation"]}), 8)
+        self.assertEqual(review(self.plan, saved)["decision"], "VERIFIED")
+
+    def test_only_an_eligible_batch_can_be_confirmed(self):
+        for label, updated in (
+            ("wrong count", {"records": 49}),
+            ("missing time", {"elapsed_ns": None}),
+            ("mixed gains", {"elapsed_ns": 81}),
+            ("duplicate id", {"id": "initial-0"}),
+        ):
+            with self.subTest(label=label):
+                saved = deepcopy(self.evidence)
+                saved["initial"][1].update(updated)
+                self.save(self.plan, saved)
+                with self.assertRaises(ValueError):
+                    self.confirm(self.fail, self.fail)
+                self.assertFalse(self.out.exists())
+        slow = deepcopy(self.evidence)
+        for run in slow["initial"]:
+            run["elapsed_ns"] = 100
+        self.save(self.plan, slow)
+        with self.assertRaises(ValueError):
+            self.confirm(self.fail, self.fail)
+        self.assertFalse(self.out.exists())
+
+        for size in (1, 4):
+            with self.subTest(prior_confirmation_runs=size):
+                self.save(self.plan, {**self.evidence, "confirmation": self.previous[:size]})
+                with self.assertRaises(ValueError):
+                    self.confirm(self.fail, self.fail)
+                self.assertFalse(self.out.exists())
+
+    def test_source_and_caller_plans_must_match_before_collection(self):
+        # True compares equal to 1 in Python but is invalid as a warmup count.
+        malformed = deepcopy(self.plan)
+        malformed["context"]["warmup"] = True
+        self.save(malformed, self.evidence)
+        with self.assertRaises(ValueError):
+            self.confirm(self.fail, self.fail)
+        self.assertFalse(self.out.exists())
+
+        changed = {**self.plan, "min_improvement_bps": 1000}
+        for fingerprint in (plan_digest(changed), plan_digest(self.plan)):
+            with self.subTest(fingerprint=fingerprint):
+                self.save(changed, {**self.evidence, "plan_sha256": fingerprint})
+                with self.assertRaises(ValueError):
+                    self.confirm(self.fail, self.fail)
+                self.assertFalse(self.out.exists())
+
+    def test_conflicting_mode_and_existing_output_prevent_callbacks(self):
+        with self.assertRaises(ValueError):
+            self.confirm(self.fail, self.fail, initial_only=True)
+        self.assertFalse(self.out.exists())
+        self.out.mkdir()
+        previous = self.out / "evidence.json"
+        previous.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            self.confirm(self.fail, self.fail)
+        self.assertEqual(previous.read_bytes(), b"keep")
+        self.assertFalse((self.out / "plan.json").exists())
+
+    def test_failure_after_warmup_preserves_first_batch_and_failed_attempt(self):
+        calls = 0
+
+        def run():
+            nonlocal calls
+            calls += 1
+            if calls == 4:
+                raise RuntimeError("stopped")
+            return 50, "answer"
+
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=[0, 100, 200]):
+            with self.assertRaisesRegex(RuntimeError, "stopped"):
+                self.confirm(run, run)
+        self.assertEqual(calls, 4)
+        saved = json.loads((self.out / "evidence.json").read_bytes())
+        self.assertEqual(saved["initial"], self.evidence["initial"])
+        self.assertEqual(len(saved["confirmation"]), 2)
+        self.assertIsNone(saved["confirmation"][1]["elapsed_ns"])
+        self.assertEqual(review(self.plan, saved)["decision"], "INCONCLUSIVE")
+
+    def test_cannot_write_inside_initial_directory(self):
+        nested = self.source / "nested"
+        nested.mkdir()
+        targets = [self.source, nested]
+        alias = self.source.parent / "alias"
+        try:
+            alias.symlink_to(nested, target_is_directory=True)
+        except OSError:
+            # Windows may require elevated privileges to create symlinks.
+            pass
+        else:
+            targets.append(alias)
+        for target in targets:
+            with self.subTest(target=target):
+                self.out = target / "combined"
+                with self.assertRaisesRegex(ValueError, "outside"):
+                    collect(self.plan, baseline=self.fail, candidate=self.fail,
+                            encode=str.encode, confirm_from=self.source, out=self.out)
+                self.assertFalse(self.out.exists())
+                self.assertEqual(list(nested.iterdir()), [])

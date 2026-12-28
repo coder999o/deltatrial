@@ -98,6 +98,10 @@ collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
 ```
 
 The [runnable example](docs/collect.md) checks event order as well as count.
+To review a first batch before confirming it, use `initial_only=True`.
+Once it qualifies, [confirm the saved observations](docs/collect.md#confirm-a-saved-first-batch)
+with `confirm_from` in a fresh output directory. Only the second batch runs.
+
 If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
 directly and review it without running the workload again.
 

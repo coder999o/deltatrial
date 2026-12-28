@@ -95,3 +95,37 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(retry.returncode, 2)
         self.assertIn("output exists", retry.stderr)
         self.assertEqual(original, path.read_bytes())
+
+    def test_confirm_from_requires_the_same_candidate_and_a_new_directory(self):
+        first = self.collect("indexed", "--initial-only")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        initial = self.out
+        path = initial / "evidence.json"
+        # Make eligibility deterministic without assuming any speed on this host.
+        plan = json.loads((initial / "plan.json").read_text(encoding="utf-8"))
+        evidence = json.loads(path.read_text(encoding="utf-8"))
+        for run in evidence["initial"]:
+            run["elapsed_ns"] = 100 if run["version"] == plan["baseline"] else 80
+        path.write_text(json.dumps(evidence), encoding="utf-8")
+        original = path.read_bytes()
+
+        self.out = self.out.with_name("combined")
+        for name, flags in (("wrong", []), ("indexed", ["--initial-only"])):
+            denied = self.collect(name, "--confirm-from", initial, *flags)
+            self.assertEqual(denied.returncode, 2, denied.stderr)
+            self.assertNotIn("Traceback", denied.stderr)
+            self.assertFalse(self.out.exists())
+
+        result = self.collect("indexed", "--confirm-from", initial)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        combined = json.loads((self.out / "evidence.json").read_text(encoding="utf-8"))
+        self.assertEqual(combined["initial"], evidence["initial"])
+        self.assertEqual(len(combined["confirmation"]), 2 * plan["pairs"])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_missing_confirmation_source_identifies_the_input(self):
+        result = self.collect("indexed", "--confirm-from", self.out.with_name("missing"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("confirmation source", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse(self.out.exists())

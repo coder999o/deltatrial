@@ -9,7 +9,8 @@ from time import perf_counter_ns
 from typing import TypeVar
 from uuid import uuid4
 
-from .validation import MAX_INT, plan_fingerprint, validate_plan
+from .decision import review
+from .validation import MAX_INT, Invalid, plan_fingerprint, read_json, validate_plan
 
 Output = TypeVar("Output")
 
@@ -44,6 +45,18 @@ def _measure(runs, version, context, function, encode):
     run["output_sha256"] = sha256(encoded).hexdigest()
 
 
+def _eligible_evidence(plan, source):
+    saved = read_json(source / "plan.json")
+    validate_plan(saved)
+    if saved != plan:
+        raise Invalid("confirmation requires the same plan as the initial batch")
+    evidence = read_json(source / "evidence.json")
+    decision = review(plan, evidence)["decision"]
+    if decision != "ELIGIBLE":
+        raise Invalid(f"confirmation requires ELIGIBLE evidence, got {decision}")
+    return evidence
+
+
 def collect(
     plan: dict,
     *,
@@ -52,6 +65,7 @@ def collect(
     encode: Callable[[Output], bytes],
     out: str | Path,
     initial_only: bool = False,
+    confirm_from: str | Path | None = None,
 ) -> None:
     """Save a frozen plan and paired observations in a new directory.
 
@@ -59,6 +73,10 @@ def collect(
     Only its call is timed. Encoding and hashing happen afterwards.
     Callbacks run in this process with its privileges. Exceptions propagate
     after an attempt to save partial evidence. No failed calls are retried.
+
+    Set initial_only for a first batch. To confirm an ELIGIBLE batch later,
+    pass its directory as confirm_from with the same plan and a new out.
+    Only the confirmation phase runs. The source files stay unchanged.
     """
     validate_plan(plan)
     plan = deepcopy(plan)
@@ -67,13 +85,26 @@ def collect(
     if type(initial_only) is not bool:
         raise TypeError("initial_only must be a boolean")
 
-    evidence = {
-        "schema_version": 1,
-        "plan_sha256": plan_fingerprint(plan),
-        "initial": [],
-        "confirmation": [],
-    }
     directory = Path(out)
+    if confirm_from is not None:
+        if initial_only:
+            raise ValueError("initial_only and confirm_from are mutually exclusive")
+        source = Path(confirm_from)
+        evidence = _eligible_evidence(plan, source)
+        # Compare actual directories, including symlinks and case aliases.
+        parent = directory.parent.resolve(strict=True)
+        if any(source.samefile(path) for path in (parent, *parent.parents)):
+            raise ValueError("confirmation output must be outside the initial directory")
+        phases = ("confirmation",)
+    else:
+        evidence = {
+            "schema_version": 1,
+            "plan_sha256": plan_fingerprint(plan),
+            "initial": [],
+            "confirmation": [],
+        }
+        phases = ("initial",) if initial_only else ("initial", "confirmation")
+
     directory.mkdir(mode=0o700)
     with (directory / "plan.json").open("x", encoding="utf-8") as stream:
         json.dump(plan, stream, indent=2)
@@ -81,7 +112,6 @@ def collect(
 
     pair = ((plan["baseline"], baseline), (plan["candidate"], candidate))
     context = plan["context"]
-    phases = ("initial",) if initial_only else ("initial", "confirmation")
     with (directory / "evidence.json").open("x", encoding="utf-8") as stream:
         try:
             for phase in phases:
