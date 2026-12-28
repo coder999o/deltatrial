@@ -8,7 +8,7 @@ with a reviewer. They can recompute the decision without running your code.
 
 [简体中文](README.zh-CN.md) · [Decision rules](docs/decision-rules.md) · [Input format](docs/experiment-format.md) · [Codex skill](skills/deltatrial/SKILL.md)
 
-## Try a change that looks right
+## Run the offline demo
 
 The local example processes 10,000 transactions across 100 accounts.
 One candidate preserves the transaction count, account count and grand
@@ -22,9 +22,20 @@ start at its root. Otherwise, clone the repository first.
 git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
 ```
 
-The demo runs offline with the Python standard library. Use fresh output
-directories for each attempt. If collection fails, the commands below stop
-before reading an old report.
+```sh
+python3 -m deltatrial demo
+```
+
+Compare the two rows. Both candidates can save time. **wrong** fails the
+balance check and earns **REJECTED**. **indexed** earns **VERIFIED** only if
+it preserves every balance and saves at least 20% in every pair. The demo
+measures both implementations locally and removes its temporary files.
+Exit 0 means the demonstration completed.
+
+## Keep the evidence for review
+
+To inspect the individual timings, collect each candidate in a fresh directory.
+If collection fails, the commands below stop before reading an old report.
 
 ```sh
 mkdir -p .trials &&

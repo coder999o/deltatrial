@@ -2,25 +2,25 @@
 
 import json
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+
+from deltatrial import ledger
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "batch-processing"
 
 
 class LedgerTests(unittest.TestCase):
     def test_preserving_totals_does_not_preserve_balances(self):
-        ledger = runpy.run_path(str(EXAMPLE / "ledger.py"))
-        rows = ledger["transactions"]()
-        expected = ledger["reference"](rows)
+        rows = ledger.transactions()
+        expected = ledger.reference(rows)
         self.assertEqual((len(rows), len(expected), sum(expected.values())), (10000, 100, -10590))
         for name in ("scan", "indexed"):
             with self.subTest(name=name):
-                self.assertEqual(ledger[name](rows), (len(rows), expected))
-        count, wrong = ledger["wrong"](rows)
+                self.assertEqual(getattr(ledger, name)(rows), (len(rows), expected))
+        count, wrong = ledger.wrong(rows)
         self.assertEqual(count, len(rows))
         self.assertEqual(wrong.keys(), expected.keys())
         self.assertEqual(sum(wrong.values()), sum(expected.values()))

@@ -7,7 +7,7 @@ DeltaTrial 用独立参考答案核对记录数和完整输出摘要，再用两
 
 [English](README.md) · [决策规则](docs/decision-rules.md) · [数据格式](docs/experiment-format.md) · [Codex Skill](skills/deltatrial/SKILL.md)
 
-## 试试一个容易漏掉的错误
+## 一条命令运行离线演示
 
 需要 Python 3.11 或更新版本和兼容 POSIX 的 shell。如果你已有可信的项目副本，直接进入仓库根目录。首次使用可先克隆仓库。
 
@@ -15,7 +15,17 @@ DeltaTrial 用独立参考答案核对记录数和完整输出摘要，再用两
 git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
 ```
 
-示例只用 Python 标准库，可以离线运行。每次采集请使用新目录。采集失败时，下面的命令会停止，避免读到旧结果。
+```sh
+python3 -m deltatrial demo
+```
+
+比较结果中的两行。**wrong** 即使更快，也会因错账被判为 **REJECTED**。
+**indexed** 需要余额全部正确且每对耗时至少降低 20%，才能获得 **VERIFIED**。
+演示只用 Python 标准库，在本机实测后自动清理临时文件。退出码 0 表示演示完成。
+
+## 保留证据以便复核
+
+每次采集请使用新目录。采集失败时，下面的命令会停止，避免读到旧结果。
 
 示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
 交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。报告能指出哪次测量的摘要有误，

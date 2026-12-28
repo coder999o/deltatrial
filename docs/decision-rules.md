@@ -38,13 +38,27 @@ dataset and review it under a separate plan.
 
 ## Command contract
 
-Run from the checkout with Python 3.11 or newer. Both commands require
+Run from the checkout with Python 3.11 or newer.
+
+### Demo
+
+`python3 -m deltatrial demo` takes no options or input files. It runs the
+bundled ledger workload for two candidates, reviews the generated documents
+and removes its temporary directory. The summary shows median time saved
+in each phase. Exit 0 means the demo completed, including the expected
+rejection of the faulty candidate. Exit 2 indicates invalid arguments or a
+demo failure. Use the review commands for automated acceptance checks.
+
+### Verify and report
+
+Both review commands require
 `--plan PATH --evidence PATH` and accept `--format json` or `--format markdown`.
 Use local regular files, up to 2 MiB each, with no final symlink. The verifier
 does not execute commands from either file or modify the experiment.
 
 - `python3 -m deltatrial verify` defaults to JSON.
-- `python3 -m deltatrial report` defaults to Markdown.
+- `python3 -m deltatrial report` defaults to Markdown. On ASCII streams,
+  a hyphen separates the title and `N/A` indicates an unavailable value.
 - Exit 0 means VERIFIED. Exit 1 gives a valid review with another decision.
   Both write the review to stdout. Exit 2 means invalid input or usage and
   writes a diagnostic to stderr. Treat every nonzero status as a stop signal.

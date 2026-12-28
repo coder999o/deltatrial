@@ -4,6 +4,9 @@ Two single-pass implementations process the same 10,000 transactions.
 Both produce 100 account balances totaling −10,590 cents. One credits
 account 0 with 1,372 cents when its balance should be −2,385 cents.
 
+Run `python3 -m deltatrial demo` from the repository root for a temporary
+comparison. Follow the steps below to keep the evidence for review.
+
 ## Catch the error
 
 From the repository root with Python 3.11 or newer, run these commands in
@@ -35,9 +38,9 @@ to see how a passing first round stops at `ELIGIBLE` pending confirmation.
 
 ## What gets measured
 
-[ledger.py](ledger.py) generates deterministic integer amounts. The independent
+[ledger.py](../../deltatrial/ledger.py) generates deterministic integer amounts. The independent
 reference sorts and groups transactions before either implementation runs.
-[collect.py](collect.py) writes the plan first, then measures aggregation
+The [shared collector](../../deltatrial/demo.py) writes the plan first, then measures aggregation
 with a monotonic nanosecond timer. Data generation, output checks and file
 writes are outside the timer.
 
@@ -49,7 +52,7 @@ It cannot detect a competing workload or prove machine identity.
 
 ## Adapt the example
 
-1. Replace the generator and the two functions under test in [ledger.py](ledger.py).
+1. Replace the generator and the two functions under test in [ledger.py](../../deltatrial/ledger.py).
    Pass immutable input and return the actual number of processed records and
    the output. Keep counts and version labels meaningful.
 2. Supply an independent reference. Adapt `output_digest` to include every
