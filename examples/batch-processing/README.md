@@ -11,8 +11,8 @@ a shell. Choose a fresh directory under a trusted, existing parent for
 each collection. The collector refuses to overwrite previous runs.
 
 ```sh
-mkdir -p .trials
-python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong
+mkdir -p .trials &&
+python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong &&
 python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
 ```
 
@@ -23,7 +23,7 @@ the digest of all sorted account and balance pairs catches it.
 ## Test the fix
 
 ```sh
-python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
+python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed &&
 python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
 ```
 

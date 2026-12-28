@@ -9,26 +9,36 @@ DeltaTrial 用独立参考答案核对记录数和完整输出摘要，再用两
 
 ## 试试一个容易漏掉的错误
 
-在仓库根目录使用 Python 3.11 或更新版本，无需安装第三方依赖、联网或调用模型。
+需要 Python 3.11 或更新版本和兼容 POSIX 的 shell。如果你已有可信的项目副本，直接进入仓库根目录。首次使用可先克隆仓库。
+
+```sh
+git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
+```
+
+示例只用 Python 标准库，可以离线运行。每次采集请使用新目录。采集失败时，下面的命令会停止，避免读到旧结果。
+
 示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
 交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。报告能指出哪次测量的摘要有误，
 具体错在哪个账户可查看[示例说明](examples/batch-processing/)。
 
 ```sh
-mkdir -p .trials
-python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong
+mkdir -p .trials &&
+python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong &&
 python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
 ```
 
-预期结果是 **REJECTED**，退出码为 1。接下来换成按账户一次聚合的正确实现。
+预期结果是 **REJECTED**，退出码为 1。即使速度一栏显示 **Met**，正确性一栏也会显示 **Fail**。
+例如，账户 0 的余额应为 −2,385 分，错误版本却算出了 1,372 分。
+
+接下来换成按账户一次聚合的正确实现。
 
 ```sh
-python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
+python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed &&
 python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
 ```
 
 每一行对应一对测量。示例要求初测和复验的每一对都至少节省 20% 耗时。
-运行时长取决于本机环境。再次采集时请换用新目录，以保留已有证据。
+运行时长取决于本机环境。
 
 | 判定 | 含义 |
 | --- | --- |

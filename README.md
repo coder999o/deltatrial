@@ -15,21 +15,32 @@ One candidate preserves the transaction count, account count and grand
 total while assigning each balance to the next account. An independent
 sort-and-group calculation catches the error.
 
-Use Python 3.11+ from the repository root. No installation, network access
-or model API is required. Use a fresh output directory for each collection.
+Use Python 3.11+ and a POSIX shell. If you already have a trusted checkout,
+start at its root. Otherwise, clone the repository first.
 
 ```sh
-mkdir -p .trials
-python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong
+git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
+```
+
+The demo runs offline with the Python standard library. Use fresh output
+directories for each attempt. If collection fails, the commands below stop
+before reading an old report.
+
+```sh
+mkdir -p .trials &&
+python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong &&
 python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
 ```
 
-Expect **REJECTED** and exit code 1. The output digest differs from the
-reference. The report identifies affected runs. To see the underlying
-[account error](examples/batch-processing/), inspect the example. Now try a single-pass implementation that keeps the account IDs.
+**REJECTED** (exit 1) is the expected result. Even when the speed target
+shows **Met**, the **Correct** column shows **Fail**. The digest covers every
+balance, including [account 0](examples/batch-processing/), which received
+1,372 cents instead of −2,385.
+
+Now try a single-pass implementation that keeps the account IDs.
 
 ```sh
-python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
+python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed &&
 python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
 ```
 
