@@ -1,0 +1,18 @@
+[project]
+name = "deltatrial"
+version = "0.1.0"
+description = "Check performance claims against correctness evidence and fresh measurements"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {file = "LICENSE"}
+authors = [{name = "coder999o"}]
+dependencies = []
+
+[project.scripts]
+deltatrial = "deltatrial.cli:main"
+
+[project.urls]
+Repository = "https://github.com/coder999o/deltatrial"
+
+[tool.setuptools]
+packages = ["deltatrial"]

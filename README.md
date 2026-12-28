@@ -1,0 +1,75 @@
+# DeltaTrial
+
+**Would you merge a faster implementation that credits the wrong accounts?**
+
+DeltaTrial reviews a performance change against an independent reference
+and two batches of paired measurements. Share the plan and observations
+with a reviewer. They can recompute the decision without running your code.
+
+[简体中文](README.zh-CN.md) · [Decision rules](docs/decision-rules.md) · [Input format](docs/experiment-format.md) · [Codex skill](skills/deltatrial/SKILL.md)
+
+## Try a change that looks right
+
+The local example processes 10,000 transactions across 100 accounts.
+One candidate preserves the transaction count, account count and grand
+total while assigning each balance to the next account. An independent
+sort-and-group calculation catches the error.
+
+Use Python 3.11+ from the repository root. No installation, network access
+or model API is required. Use a fresh output directory for each collection.
+
+```sh
+mkdir -p .trials
+python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong
+python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
+```
+
+Expect **REJECTED** and exit code 1. The output digest differs from the
+reference. Now try a single-pass implementation that keeps the account IDs.
+
+```sh
+python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
+python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+```
+
+Read each row as a pair of timings. The example requires at least 20% less
+time in every pair across both batches. Timings depend on your machine.
+A fast median alone cannot earn **VERIFIED**.
+
+| Evidence | Decision |
+| --- | --- |
+| An account balance is wrong | REJECTED |
+| No initial pair meets the threshold | BELOW_THRESHOLD |
+| Initial checks pass, no confirmation yet | ELIGIBLE |
+| A confirmation pair misses the target | INCONCLUSIVE |
+| Every pair passes both checks in both batches | VERIFIED |
+
+## Review someone else's measurements
+
+Use your own trusted checkout. Ask for the two JSON files and inspect how
+the reference, workload and threshold were chosen. To get structured output,
+run the following command from the directory containing the project.
+
+```sh
+python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+```
+
+Exit 0 means verified under the supplied plan. Exit 1 means the review
+did not verify the claim. Exit 2 means the inputs or arguments are invalid.
+A matching plan digest cannot authenticate a collector or prove fresh runs.
+The result covers the declared workload and checks only.
+
+## Bring your own benchmark
+
+1. Choose a meaningful elapsed-time threshold and compute a reference output independently.
+2. Adapt the [collector](examples/batch-processing/) to your existing timing loop.
+3. Record every run, including failures. Review the [format](docs/experiment-format.md)
+   and compare results with the [decision rules](docs/decision-rules.md).
+
+The first version supports one baseline, one candidate and elapsed time.
+The [optional skill](skills/deltatrial/SKILL.md) helps an agent interpret the review.
+
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md) · [Apache-2.0](LICENSE)
+
+Maintained by [@coder999o](https://github.com/coder999o).
+The fixed evaluation loop was inspired by [Andrej Karpathy's autoresearch](https://github.com/karpathy/autoresearch).

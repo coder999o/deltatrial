@@ -1,0 +1,56 @@
+# DeltaTrial
+
+**一段代码跑得更快，总金额也对，却把钱记到了别人的账户上。你会合并它吗？**
+
+DeltaTrial 用独立参考答案逐项检查结果，再用两批配对测量验证耗时变化。
+评审者拿到实验计划和观测记录，就能在自己的可信副本中复算结论，无需运行贡献者的代码。
+
+[English](README.md) · [决策规则](docs/decision-rules.md) · [数据格式](docs/experiment-format.md) · [Codex Skill](skills/deltatrial/SKILL.md)
+
+## 试试一个容易漏掉的错误
+
+在仓库根目录使用 Python 3.11 或更新版本，无需安装第三方依赖、联网或调用模型。
+示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
+交易笔数、账户数和总额都没变。独立的排序分组算法会逐账户核对余额。
+
+```sh
+mkdir -p .trials
+python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong
+python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
+```
+
+预期结果是 **REJECTED**，退出码为 1。接下来换成按账户一次聚合的正确实现。
+
+```sh
+python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed
+python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+```
+
+每一行对应一对测量。示例要求初测和复验的每一对都至少节省 20% 耗时。
+运行时长取决于本机环境。再次采集时请换用新目录，以保留已有证据。
+
+| 判定 | 含义 |
+| --- | --- |
+| INVALID | 输入或对比条件无效，包括基线与参考结果不符 |
+| REJECTED | 候选的处理笔数或结果不符 |
+| BELOW_THRESHOLD | 初测每一对都没达到门槛 |
+| INCONCLUSIVE | 缺少数据、初测部分达标或复验未能重复收益 |
+| ELIGIBLE | 初测通过，仍需重新测量两版 |
+| VERIFIED | 两批数据均符合正确性和耗时要求 |
+
+## 复核已有证据
+
+```sh
+python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+```
+
+命令返回 JSON。退出码 0 表示通过，1 表示有结论但未通过，2 表示参数或输入无效。
+工具只能核对提交的数据。评审者仍需检查参考答案、采集过程和环境，判断数据是否可信。
+结论只覆盖本次实验，不能直接推断生产收益。
+
+接入自己的任务时，先确定最低有意义的耗时改善，再独立计算期望输出。
+参照[采集示例](examples/batch-processing/)替换基线、候选和参考算法，
+保留失败记录并按[数据格式](docs/experiment-format.md)生成两份文件。
+首版支持一组基线与候选，主指标为耗时。
+
+由 [@coder999o](https://github.com/coder999o) 维护，采用 [Apache-2.0](LICENSE) 许可证。

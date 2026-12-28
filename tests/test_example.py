@@ -1,0 +1,72 @@
+"""Exercise the offline example without relying on a particular machine speed."""
+
+import json
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import unittest
+
+EXAMPLE = Path(__file__).resolve().parents[1] / "examples" / "batch-processing"
+
+
+class LedgerTests(unittest.TestCase):
+    def test_preserving_totals_does_not_preserve_balances(self):
+        ledger = runpy.run_path(str(EXAMPLE / "ledger.py"))
+        rows = ledger["transactions"]()
+        expected = ledger["reference"](rows)
+        self.assertEqual((len(rows), len(expected), sum(expected.values())), (10000, 100, -10590))
+        for name in ("scan", "indexed"):
+            with self.subTest(name=name):
+                self.assertEqual(ledger[name](rows), (len(rows), expected))
+        count, wrong = ledger["wrong"](rows)
+        self.assertEqual(count, len(rows))
+        self.assertEqual(wrong.keys(), expected.keys())
+        self.assertEqual(sum(wrong.values()), sum(expected.values()))
+        self.assertEqual((wrong[0], expected[0]), (1372, -2385))
+
+
+class CollectorTests(unittest.TestCase):
+    def setUp(self):
+        self.out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "trial"
+
+    def collect(self, candidate, *flags):
+        return subprocess.run(
+            [sys.executable, EXAMPLE / "collect.py", "--candidate", candidate,
+             "--out", self.out, *flags],
+            capture_output=True, text=True, timeout=30,
+        )
+
+    def test_both_phases_have_fresh_alternating_observations(self):
+        result = self.collect("indexed")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        plan = json.loads((self.out / "plan.json").read_text(encoding="utf-8"))
+        evidence = json.loads((self.out / "evidence.json").read_text(encoding="utf-8"))
+        a, b = plan["baseline"], plan["candidate"]
+        ids = set()
+        for phase in ("initial", "confirmation"):
+            runs = evidence[phase]
+            self.assertEqual([r["version"] for r in runs], [a, b, b, a] * 2)
+            for run in runs:
+                self.assertNotIn(run["id"], ids)
+                ids.add(run["id"])
+                self.assertGreater(run["elapsed_ns"], 0)
+                self.assertEqual(run["context"], plan["context"])
+                self.assertEqual(run["records"], plan["expected"]["records"])
+                self.assertEqual(run["output_sha256"], plan["expected"]["output_sha256"])
+
+    def test_first_review_exposes_wrong_outputs_and_refuses_overwrite(self):
+        result = self.collect("wrong", "--initial-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        path = self.out / "evidence.json"
+        original = path.read_bytes()
+        evidence = json.loads(original)
+        self.assertEqual(evidence["confirmation"], [])
+        baseline, wrong = evidence["initial"][:2]
+        self.assertEqual(baseline["records"], wrong["records"])
+        self.assertNotEqual(baseline["output_sha256"], wrong["output_sha256"])
+        retry = self.collect("indexed")
+        self.assertEqual(retry.returncode, 2)
+        self.assertIn("output exists", retry.stderr)
+        self.assertEqual(original, path.read_bytes())

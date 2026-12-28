@@ -1,0 +1,4 @@
+interface:
+  display_name: "DeltaTrial"
+  short_description: "Review elapsed time and correctness evidence"
+  default_prompt: "Use $deltatrial to review this optimization against its plan and evidence."

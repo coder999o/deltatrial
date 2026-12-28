@@ -1,0 +1,202 @@
+"""Exercise the public commands with independently constructed v1 evidence."""
+
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+def plan_digest(plan):
+    payload = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("ascii")).hexdigest()
+
+
+def experiment():
+    plan = {
+        "schema_version": 1,
+        "name": "ledger",
+        "baseline": "A",
+        "candidate": "B",
+        "context": {
+            "dataset": "demo",
+            "environment": "local",
+            "evaluator": "reference",
+            "timing": "aggregate",
+            "warmup": 0,
+        },
+        "expected": {"records": 50, "output_sha256": "a" * 64},
+        "pairs": 2,
+        "min_improvement_bps": 2000,
+    }
+    evidence = {"schema_version": 1, "plan_sha256": plan_digest(plan)}
+    for phase in ("initial", "confirmation"):
+        evidence[phase] = [
+            {
+                "id": f"{phase}-{index}",
+                "version": version,
+                "context": plan["context"].copy(),
+                "elapsed_ns": 100 if version == "A" else 80,
+                **plan["expected"],
+            }
+            for index, version in enumerate("ABBA")
+        ]
+    return plan, evidence
+
+
+class CommandTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name)
+
+    def invoke(self, plan, evidence, command="verify", *options):
+        paths = []
+        for name, obj in (("plan", plan), ("evidence", evidence)):
+            path = self.folder / f"{name}.json"
+            path.write_text(obj if isinstance(obj, str) else json.dumps(obj), encoding="utf-8")
+            paths.extend([f"--{name}", path])
+        return subprocess.run(
+            [sys.executable, "-m", "deltatrial", command, *paths, *options],
+            cwd=Path(__file__).resolve().parents[1],
+            capture_output=True, text=True, timeout=10,
+        )
+
+    def check_decision(self, plan, evidence, expected):
+        result = self.invoke(plan, evidence)
+        if expected == "INVALID":
+            self.assertEqual(result.returncode, 2, result)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("INVALID", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
+            return
+        self.assertEqual(result.returncode, 0 if expected == "VERIFIED" else 1, result)
+        self.assertEqual(result.stderr, "")
+        report = json.loads(result.stdout)
+        self.assertEqual(report["decision"], expected)
+        self.assertIsInstance(report["reasons"], list)
+        if expected != "VERIFIED":
+            self.assertTrue(report["reasons"])
+
+    def test_threshold_equality_and_replay_in_both_formats(self):
+        plan, evidence = experiment()
+        self.check_decision(plan, evidence, "VERIFIED")
+        verified = self.invoke(plan, evidence)
+        report = self.invoke(plan, evidence, "report", "--format", "json")
+        self.assertEqual(report.returncode, 0)
+        self.assertEqual(json.loads(report.stdout), json.loads(verified.stdout))
+        self.assertEqual((self.folder / "plan.json").read_text(), json.dumps(plan))
+        self.assertEqual((self.folder / "evidence.json").read_text(), json.dumps(evidence))
+        self.assertEqual({p.name for p in self.folder.iterdir()}, {"plan.json", "evidence.json"})
+        markdown = self.invoke(plan, evidence, "report")
+        self.assertIn("VERIFIED", markdown.stdout)
+        self.assertEqual(markdown.returncode, 0)
+        self.assertEqual(
+            markdown.stdout, self.invoke(plan, evidence, "verify", "--format", "markdown").stdout
+        )
+
+    def test_one_nanosecond_short_of_threshold_even_beyond_float_precision(self):
+        plan, evidence = experiment()
+        for run in evidence["initial"]:
+            run["elapsed_ns"] = 5 * 10**18 if run["version"] == "A" else 4 * 10**18 + 1
+        evidence["confirmation"] = []
+        self.check_decision(plan, evidence, "BELOW_THRESHOLD")
+
+    def test_pair_statistics_respect_order_and_do_not_pool_phases(self):
+        plan, evidence = experiment()
+        evidence["initial"][1]["elapsed_ns"] = 50
+        evidence["initial"][3]["elapsed_ns"] = 200
+        result = json.loads(self.invoke(plan, evidence).stdout)
+        initial = result["initial"]
+        self.assertEqual(initial["min_pct"], 50)
+        self.assertEqual(initial["median_pct"], 55)
+        self.assertEqual(initial["max_pct"], 60)
+        self.assertEqual(result["confirmation"]["median_pct"], 20)
+
+    def test_a_single_slow_pair_blocks_verification(self):
+        for phase in ("initial", "confirmation"):
+            with self.subTest(phase=phase):
+                plan, evidence = experiment()
+                evidence[phase][1]["elapsed_ns"] = 10
+                evidence[phase][2]["elapsed_ns"] = 81
+                self.check_decision(plan, evidence, "INCONCLUSIVE")
+
+    def test_confirmation_required_and_must_repeat_the_improvement(self):
+        plan, evidence = experiment()
+        confirmation = evidence["confirmation"]
+        evidence["confirmation"] = []
+        self.check_decision(plan, evidence, "ELIGIBLE")
+        evidence["confirmation"] = confirmation[:2]
+        self.check_decision(plan, evidence, "INCONCLUSIVE")
+        evidence["confirmation"] = confirmation
+        for run in confirmation:
+            run["elapsed_ns"] = 100
+        self.check_decision(plan, evidence, "INCONCLUSIVE")
+
+    def test_missing_measurement_or_check_in_either_version(self):
+        for index in (0, 1):
+            for field in ("elapsed_ns", "records", "output_sha256"):
+                with self.subTest(index=index, field=field):
+                    plan, evidence = experiment()
+                    evidence["initial"][index][field] = None
+                    self.check_decision(plan, evidence, "INCONCLUSIVE")
+
+    def test_wrong_candidate_is_rejected_even_after_interruption(self):
+        for field, value in (("records", 49), ("output_sha256", "b" * 64)):
+            with self.subTest(field=field):
+                plan, evidence = experiment()
+                evidence["confirmation"] = evidence["confirmation"][:2]
+                evidence["confirmation"][1][field] = value
+                self.check_decision(plan, evidence, "REJECTED")
+
+    def test_matching_wrong_outputs_do_not_validate_each_other(self):
+        plan, evidence = experiment()
+        for run in evidence["initial"] + evidence["confirmation"]:
+            run["output_sha256"] = "b" * 64
+        self.check_decision(plan, evidence, "INVALID")
+
+    def test_rejects_drift_reused_ids_and_invalid_run_values(self):
+        plan, _ = experiment()
+        for field, value in (
+            ("id", "initial-0"),
+            ("version", "A"),
+            ("elapsed_ns", 0),
+            ("elapsed_ns", 2**63),
+            ("elapsed_ns", True),
+            ("output_sha256", "A" * 64),
+            ("context", {**plan["context"], "dataset": "other"}),
+            ("unrecognized", 1),
+        ):
+            with self.subTest(field=field, value=value):
+                plan, evidence = experiment()
+                evidence["confirmation"][2][field] = value
+                self.check_decision(plan, evidence, "INVALID")
+
+    def test_altered_plan_and_invalid_plans_with_matching_digest(self):
+        plan, evidence = experiment()
+        plan["min_improvement_bps"] = 100
+        self.check_decision(plan, evidence, "INVALID")
+        for field, value in (
+            ("schema_version", True),
+            ("pairs", 3),
+            ("min_improvement_bps", 0),
+            ("name", "invalid/name"),
+        ):
+            with self.subTest(field=field):
+                plan, evidence = experiment()
+                plan[field] = value
+                evidence["plan_sha256"] = plan_digest(plan)
+                self.check_decision(plan, evidence, "INVALID")
+
+    def test_ambiguous_malformed_or_oversized_json(self):
+        plan, evidence = experiment()
+        valid = json.dumps(evidence)
+        for name, payload in (
+            ("duplicate", '{"initial":[],' + valid[1:]),
+            ("truncated", valid[:-1]),
+            ("oversized", valid + " " * (2 * 1024**2)),
+        ):
+            with self.subTest(name=name):
+                self.check_decision(plan, payload, "INVALID")
