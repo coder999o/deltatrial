@@ -72,10 +72,19 @@ python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials
 工具只能核对提交的数据。评审者仍需检查参考答案、采集过程和环境，判断数据是否可信。
 结论只覆盖本次实验，不能直接推断生产收益。
 
-接入自己的任务时，先确定最低有意义的耗时改善，再独立计算期望输出。
-参照[采集示例](examples/batch-processing/)替换基线、候选和参考算法，
-保留失败记录并按[数据格式](docs/experiment-format.md)生成两份文件。
-首版支持一组基线与候选，主指标为耗时。
+## 接入自己的 Python 函数
+
+准备独立参考答案和实验计划。两个受信任的本地函数分别返回实际处理的记录数和计算完成的结果。
+采集器只对函数调用计时，随后编码输出并生成摘要。用 `report` 或 `verify` 复核生成的两份文件。
+
+```python
+from deltatrial.collect import collect
+
+collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+```
+
+[完整示例](docs/collect.md)演示如何验证事件去重后的顺序和处理数量。每次采集需要一个新目录。
+若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 
 ## 让 Codex 评审结果
 

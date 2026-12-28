@@ -40,7 +40,7 @@ to see how a passing first round stops at `ELIGIBLE` pending confirmation.
 
 [ledger.py](../../deltatrial/ledger.py) generates deterministic integer amounts. The independent
 reference sorts and groups transactions before either implementation runs.
-The [shared collector](../../deltatrial/demo.py) writes the plan first, then measures aggregation
+The [shared collector](../../deltatrial/collect.py) writes the plan first, then measures aggregation
 with a monotonic nanosecond timer. Data generation, output checks and file
 writes are outside the timer.
 
@@ -52,10 +52,13 @@ It cannot detect a competing workload or prove machine identity.
 
 ## Adapt the example
 
+For a separate project, start with the [Python collector guide](../../docs/collect.md).
+To modify the ledger workload itself, follow these steps.
+
 1. Replace the generator and the two functions under test in [ledger.py](../../deltatrial/ledger.py).
    Pass immutable input and return the actual number of processed records and
    the output. Keep counts and version labels meaningful.
-2. Supply an independent reference. Adapt `output_digest` to include every
+2. Supply an independent reference. Adapt [`encode_balances`](../../deltatrial/demo.py) to include every
    result field that matters, with consistent ordering and units.
 3. Review `make_plan` before collecting. Choose the threshold, number of
    pairs and timing boundary for your workload. Update the evaluator ID if

@@ -86,12 +86,20 @@ The result covers the declared workload and checks only.
 
 ## Bring your own benchmark
 
-1. Choose a meaningful elapsed-time threshold and compute a reference output independently.
-2. Adapt the [collector](examples/batch-processing/) to your existing timing loop.
-3. Record every run, including failures. Review the [format](docs/experiment-format.md)
-   and compare results with the [decision rules](docs/decision-rules.md).
+Use the [Python collector](docs/collect.md) with two trusted functions and
+an independent reference. Both functions return the number of records
+processed and the completed output. DeltaTrial times each call, then encodes
+the output and checks it against the reference during review.
 
-The first version supports one baseline, one candidate and elapsed time.
+```python
+from deltatrial.collect import collect
+
+collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+```
+
+The [runnable example](docs/collect.md) checks event order as well as count.
+If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
+directly and review it without running the workload again.
 
 ## Ask Codex to review the result
 

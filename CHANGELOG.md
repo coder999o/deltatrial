@@ -7,3 +7,4 @@
 - Try the ledger example and the optional Codex review skill.
 - Keep Markdown reports readable on ASCII output streams.
 - Compare two real ledger implementations offline with `python3 -m deltatrial demo`.
+- Collect paired evidence from trusted Python functions with `deltatrial.collect.collect`.

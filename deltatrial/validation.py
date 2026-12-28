@@ -89,11 +89,15 @@ def validate_plan(plan):
     _integer(plan["min_improvement_bps"], "min_improvement_bps", 1, 9999)
 
 
+def plan_fingerprint(plan):
+    canonical = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("ascii")
+    return hashlib.sha256(canonical).hexdigest()
+
+
 def validate_evidence(plan, evidence):
     _fields(evidence, "schema_version plan_sha256 initial confirmation", "evidence")
     _integer(evidence["schema_version"], "evidence version", 1, 1)
-    canonical = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("ascii")
-    require(evidence["plan_sha256"] == hashlib.sha256(canonical).hexdigest(),
+    require(evidence["plan_sha256"] == plan_fingerprint(plan),
             "plan fingerprint mismatch")
     seen = set()
     for phase in ("initial", "confirmation"):

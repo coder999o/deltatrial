@@ -5,10 +5,9 @@ import json
 from pathlib import Path
 import platform
 from tempfile import TemporaryDirectory
-from time import perf_counter_ns
-from uuid import uuid4
 
 from . import ledger
+from .collect import collect as collect_pairs
 from .decision import review
 from .validation import Invalid, read_json
 
@@ -21,8 +20,8 @@ def digest(value):
     return sha256(data).hexdigest()
 
 
-def output_digest(balances):
-    return digest(sorted(balances.items()))
+def encode_balances(balances):
+    return json.dumps(sorted(balances.items()), separators=(",", ":")).encode("ascii")
 
 
 def make_plan(rows, candidate):
@@ -45,66 +44,24 @@ def make_plan(rows, candidate):
         },
         "expected": {
             "records": len(rows),
-            "output_sha256": output_digest(ledger.reference(rows)),
+            "output_sha256": sha256(encode_balances(ledger.reference(rows))).hexdigest(),
         },
         "pairs": 4,
         "min_improvement_bps": 2000,
     }
 
 
-def observe(runs, version, context, function, rows):
-    # Leave an incomplete observation in the evidence if the call fails.
-    run = {
-        "id": uuid4().hex,
-        "version": version,
-        "context": context,
-        "elapsed_ns": None,
-        "records": None,
-        "output_sha256": None,
-    }
-    runs.append(run)
-    start = perf_counter_ns()
-    count, balances = function(rows)
-    run["elapsed_ns"] = perf_counter_ns() - start
-    run["records"] = count
-    run["output_sha256"] = output_digest(balances)
-
-
-def collect_phase(runs, plan, rows, baseline, candidate):
-    pair = ((plan["baseline"], baseline), (plan["candidate"], candidate))
-    context = plan["context"]
-    for _ in range(context["warmup"]):
-        for _, function in pair:
-            function(rows)
-    for index in range(plan["pairs"]):
-        for version, function in (pair if index % 2 == 0 else reversed(pair)):
-            observe(runs, version, context, function, rows)
-
-
-def write_json(path, value):
-    with path.open("x", encoding="utf-8") as f:
-        json.dump(value, f, indent=2)
-        f.write("\n")
-
-
 def collect(out, candidate, initial_only):
     rows = ledger.transactions()
-    plan = make_plan(rows, candidate)
-    out.mkdir(mode=0o700)
-    write_json(out / "plan.json", plan)
-    evidence = {
-        "schema_version": 1,
-        "plan_sha256": digest(plan),
-        "initial": [],
-        "confirmation": [],
-    }
-    try:
-        for phase in ("initial", "confirmation"):
-            collect_phase(evidence[phase], plan, rows, ledger.scan, CANDIDATES[candidate])
-            if initial_only:
-                break
-    finally:
-        write_json(out / "evidence.json", evidence)
+    function = CANDIDATES[candidate]
+    collect_pairs(
+        make_plan(rows, candidate),
+        baseline=lambda: ledger.scan(rows),
+        candidate=lambda: function(rows),
+        encode=encode_balances,
+        out=out,
+        initial_only=initial_only,
+    )
 
 
 def run_demo() -> str:
