@@ -28,5 +28,11 @@ def main():
         print(f"INVALID: {reason}", file=sys.stderr)
         return 2
     output = args.format or ("json" if args.action == "verify" else "markdown")
-    print(json.dumps(result, indent=2) if output == "json" else markdown(result))
+    text = json.dumps(result, indent=2) if output == "json" else markdown(result)
+    if output == "markdown" and sys.stdout.encoding:
+        try:
+            text.encode(sys.stdout.encoding)
+        except UnicodeEncodeError:
+            text = text.replace("·", "-").replace("—", "N/A")
+    print(text)
     return 0 if result["decision"] == "VERIFIED" else 1

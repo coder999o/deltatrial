@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -52,7 +53,7 @@ class CommandTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
 
-    def invoke(self, plan, evidence, command="verify", *options):
+    def invoke(self, plan, evidence, command="verify", *options, encoding="utf-8"):
         paths = []
         for name, obj in (("plan", plan), ("evidence", evidence)):
             path = self.folder / f"{name}.json"
@@ -61,7 +62,8 @@ class CommandTests(unittest.TestCase):
         return subprocess.run(
             [sys.executable, "-m", "deltatrial", command, *paths, *options],
             cwd=Path(__file__).resolve().parents[1],
-            capture_output=True, text=True, timeout=10,
+            env={**os.environ, "PYTHONIOENCODING": encoding},
+            capture_output=True, encoding=encoding, timeout=10,
         )
 
     def check_decision(self, plan, evidence, expected):
@@ -227,3 +229,23 @@ class CommandTests(unittest.TestCase):
         self.assertIs(first["threshold_met"], True)
         self.assertIs(second["correct"], True)
         self.assertIsNone(second["threshold_met"])
+
+    def test_ascii_report_preserves_decision_and_uses_readable_fallbacks(self):
+        for decision, status in (("VERIFIED", 0), ("REJECTED", 1), ("INCONCLUSIVE", 1)):
+            with self.subTest(decision=decision):
+                plan, evidence = experiment()
+                if decision == "REJECTED":
+                    evidence["initial"][1]["records"] -= 1
+                if decision == "INCONCLUSIVE":
+                    evidence["initial"][1]["elapsed_ns"] = None
+                regular = self.invoke(plan, evidence, "report")
+                self.assertIn(f"## {decision} · ledger", regular.stdout)
+                ascii_result = self.invoke(plan, evidence, "report", encoding="ascii")
+                self.assertEqual(ascii_result.stderr, "")
+                self.assertEqual(ascii_result.returncode, status)
+                expected = regular.stdout.replace("·", "-").replace("—", "N/A")
+                self.assertEqual(ascii_result.stdout, expected)
+                if decision == "INCONCLUSIVE":
+                    self.assertIn("N/A", ascii_result.stdout)
+                self.assertEqual(self.invoke(plan, evidence, encoding="ascii").stdout,
+                                 self.invoke(plan, evidence).stdout)

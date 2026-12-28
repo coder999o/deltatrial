@@ -5,3 +5,4 @@
 - Review paired elapsed times and independent correctness evidence offline.
 - Export JSON or Markdown with per-pair measurements and decision reasons.
 - Try the ledger example and the optional Codex review skill.
+- Keep Markdown reports readable on ASCII output streams.
