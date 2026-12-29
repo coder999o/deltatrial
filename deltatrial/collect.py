@@ -142,6 +142,9 @@ def collect(
     if confirm_from is not None:
         if initial_only:
             raise ValueError("initial_only and confirm_from are mutually exclusive")
+        # Path("") would silently select a trial in the working directory.
+        if confirm_from == "":
+            raise ValueError("confirmation source cannot be empty")
         source = Path(confirm_from)
         evidence = _eligible_evidence(plan, source)
         # Compare actual directories, including symlinks and case aliases.

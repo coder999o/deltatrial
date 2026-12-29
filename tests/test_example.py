@@ -31,11 +31,11 @@ class CollectorTests(unittest.TestCase):
     def setUp(self):
         self.out = Path(self.enterContext(tempfile.TemporaryDirectory())) / "trial"
 
-    def collect(self, candidate, *flags):
+    def collect(self, candidate, *flags, cwd=None):
         return subprocess.run(
             [sys.executable, EXAMPLE / "collect.py", "--candidate", candidate,
              "--out", self.out, *flags],
-            capture_output=True, text=True, timeout=30,
+            cwd=cwd, capture_output=True, text=True, timeout=30,
         )
 
     def review(self):
@@ -115,6 +115,14 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(denied.returncode, 2, denied.stderr)
             self.assertNotIn("Traceback", denied.stderr)
             self.assertFalse(self.out.exists())
+
+        # A shell variable may expand to an empty string inside an eligible trial.
+        empty = self.collect("indexed", "--confirm-from", "", cwd=initial)
+        self.assertEqual(empty.returncode, 2, empty.stderr)
+        self.assertEqual(empty.stdout, "")
+        self.assertIn("confirmation source cannot be empty", empty.stderr)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(path.read_bytes(), original)
 
         result = self.collect("indexed", "--confirm-from", initial)
         self.assertEqual(result.returncode, 0, result.stderr)

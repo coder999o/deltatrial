@@ -14,7 +14,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True, help="New directory in an existing parent")
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--initial-only", action="store_true", help="Omit the confirmation phase")
-    phase.add_argument("--confirm-from", type=Path, metavar="DIR",
+    phase.add_argument("--confirm-from", metavar="DIR",
                        help="Run only the confirmation phase for an eligible initial batch")
     args = parser.parse_args()
     try:

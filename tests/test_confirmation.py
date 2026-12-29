@@ -1,5 +1,6 @@
 """Exercise confirmation from a saved first batch without rerunning it."""
 
+from contextlib import chdir
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -110,6 +111,14 @@ class ConfirmationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.confirm(self.fail, self.fail)
                 self.assertFalse(self.out.exists())
+
+    def test_empty_source_does_not_confirm_the_current_directory(self):
+        before = self.snapshot()
+        with chdir(self.source), self.assertRaisesRegex(ValueError, "confirmation source cannot be empty"):
+            collect(self.plan, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                    confirm_from="", out=self.out)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(self.snapshot(), before)
 
     def test_conflicting_mode_and_existing_output_prevent_callbacks(self):
         with self.assertRaises(ValueError):

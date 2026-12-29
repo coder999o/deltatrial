@@ -124,9 +124,13 @@ the initial decision before creating the output directory or invoking any
 callbacks. It copies the original observations into the new evidence and
 runs only the confirmation warmups and pairs. Review the combined files.
 Choose a new output directory outside the source tree. The original files
-remain unchanged. A plan mismatch, an incomplete first
-batch or any existing confirmation observations block collection. You
-cannot combine `initial_only=True` and `confirm_from`.
+remain unchanged. A plan mismatch, an incomplete first batch or any
+existing confirmation observations block collection. You cannot combine
+`initial_only=True` and `confirm_from`.
+
+An empty `confirm_from` string raises `ValueError`. Pass the original string
+when reading a path from an environment variable. Converting an empty
+string to `Path` first turns it into `.`, which selects the current directory.
 
 The check compares declared IDs and evidence. It cannot detect a changed
 function behind the same ID or another confirmation stored elsewhere.
