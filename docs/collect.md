@@ -70,7 +70,8 @@ plan = build_plan(
     records=len(EVENTS), evaluator="ordered-ids-v1",
     timing="deduplicate-and-materialize", min_improvement_bps=2000,
 )
-collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+collect(plan, baseline=scan, candidate=indexed, encode=encode,
+        out="trial-1", max_calls=24)
 ```
 
 ## What the plan records
@@ -95,6 +96,30 @@ build flags. Check these separately. For a dataset too large to encode in
 memory or a custom environment ID, pass a [v1 dictionary](experiment-format.md)
 directly to `collect`.
 
+## Limit workload calls
+
+Set `max_calls` when each run is expensive. The collector counts both
+implementations, including warmups, across all phases in this invocation.
+The example uses four pairs and two warmups per implementation per phase.
+
+| Mode | Warmup calls | Timed calls | Total |
+| --- | ---: | ---: | ---: |
+| Both batches | 8 | 16 | 24 |
+| Initial only | 4 | 8 | 12 |
+| Confirm a saved batch | 4 | 8 | 12 |
+
+The limit accepts a nonnegative integer. Omit it or pass `None` to run
+the requested phases without an additional limit. If the schedule exceeds the
+limit, `collect` raises `ValueError` with the required and allowed counts
+before creating the output directory or calling either implementation. It never
+shortens a batch. A limit of zero blocks every valid plan.
+
+The two example collectors accept `--max-calls N` once per invocation and
+exit 2 on refusal. For example, `--max-calls 12` permits either single
+phase below. Each invocation has its own limit. It does not bound elapsed
+time, preparation, encoding or work inside a callback. The limit stays
+local to the collector and does not change the plan or the decision.
+
 ## Confirm a saved first batch
 
 The commands below run from the checkout root. For a standalone copy,
@@ -106,7 +131,7 @@ fresh measurements.
 
 ```sh
 mkdir -p .trials &&
-python3 -m examples.compare_events --initial-only --out .trials/first &&
+python3 -m examples.compare_events --initial-only --max-calls 12 --out .trials/first &&
 python3 -m deltatrial report .trials/first
 ```
 
@@ -116,7 +141,8 @@ rebuilds the plan, so switching Python versions causes a plan mismatch.
 Loading the old plan unchanged in your own script would skip that check.
 
 ```sh
-python3 -m examples.compare_events --confirm-from .trials/first --out .trials/combined &&
+python3 -m examples.compare_events --confirm-from .trials/first \
+    --max-calls 12 --out .trials/combined &&
 python3 -m deltatrial report .trials/combined --initial .trials/first
 ```
 
@@ -162,9 +188,8 @@ appears. If conditions change, start a new comparison.
   ordering that matter. Encoding and hashing happen after timing. Only the
   count and digest enter the observation alongside its timing and metadata.
 - **Budget calls.** Each implementation runs `warmup + pairs` times per
-  phase. Warmups are untimed. The default runs two phases in one process.
-  Pass `initial_only=True` for one phase. This can yield ELIGIBLE but cannot
-  yield VERIFIED. Use `confirm_from` for a later confirmation phase.
+  phase. The default runs two phases in one process. Use
+  [`max_calls`](#limit-workload-calls) to enforce a limit before starting.
 - **Handle failure.** Use a new directory under a trusted existing parent.
   A collision fails before executing the workload. Callback errors abort
   collection and propagate without retry. The collector attempts to save

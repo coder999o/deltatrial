@@ -107,7 +107,9 @@ To adapt it, replace the input, independent answer, encoder and two
 functions. Each function returns the number of events processed and the
 completed output. The [collector guide](docs/collect.md) shows how to
 locate the first wrong ID and [confirm a saved batch](docs/collect.md#confirm-a-saved-first-batch)
-without editing the script between runs.
+without editing the script between runs. For expensive workloads,
+[set a call limit](docs/collect.md#limit-workload-calls) to check that
+both implementations and their warmups fit your budget before they run.
 
 If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
 directly and review it without running the workload again.

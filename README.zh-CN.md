@@ -91,6 +91,8 @@ python3 -m deltatrial report .trials/events
 每个函数都要返回实际处理的记录数和完整输出。
 [采集指南](docs/collect.md)演示如何定位首个错误的 ID，
 以及如何直接[复验已保存的初测结果](docs/collect.md#confirm-a-saved-first-batch)，无需在两次采集之间改脚本。
+如果单次执行成本较高，可以[限制调用次数](docs/collect.md#limit-workload-calls)。
+采集前会把两种实现的预热和正式测量都计入预算。
 
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 

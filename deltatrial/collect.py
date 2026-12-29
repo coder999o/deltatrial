@@ -124,6 +124,7 @@ def collect(
     out: str | Path,
     initial_only: bool = False,
     confirm_from: str | Path | None = None,
+    max_calls: int | None = None,
 ) -> None:
     """Save a frozen plan and paired observations in a new directory.
 
@@ -135,6 +136,10 @@ def collect(
     Set initial_only for a first batch. To confirm an ELIGIBLE batch later,
     pass its directory as confirm_from with the same plan and a new out.
     Only the confirmation phase runs. The source files stay unchanged.
+
+    max_calls caps the total baseline and candidate calls for this invocation,
+    including warmups. If the whole schedule cannot fit, raise ValueError
+    before creating output or invoking callbacks. None imposes no extra cap.
     """
     validate_plan(plan)
     plan = deepcopy(plan)
@@ -165,6 +170,13 @@ def collect(
             "confirmation": [],
         }
         phases = ("initial",) if initial_only else ("initial", "confirmation")
+
+    if max_calls is not None:
+        if type(max_calls) is not int or max_calls < 0:
+            raise ValueError("max_calls must be a nonnegative integer")
+        required = 2 * len(phases) * (plan["context"]["warmup"] + plan["pairs"])
+        if required > max_calls:
+            raise ValueError(f"collection requires {required} calls including warmups, limit is {max_calls}")
 
     directory.mkdir(mode=0o700)
     with (directory / "plan.json").open("x", encoding="utf-8") as stream:

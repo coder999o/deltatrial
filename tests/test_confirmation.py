@@ -46,6 +46,11 @@ class ConfirmationTests(unittest.TestCase):
         finally:
             self.assertEqual(self.snapshot(), before)
 
+    def test_insufficient_max_calls_preserves_source_and_skips_confirmation(self):
+        with self.assertRaisesRegex(ValueError, "requires 6 calls.*limit is 5"):
+            self.confirm(self.fail, self.fail, max_calls=5)
+        self.assertFalse(self.out.exists())
+
     def test_only_confirmation_is_measured_after_fresh_warmups(self):
         calls = []
         now = 0
@@ -57,7 +62,7 @@ class ConfirmationTests(unittest.TestCase):
             return 50, "answer"
 
         with patch("deltatrial.collect.perf_counter_ns", side_effect=lambda: now):
-            self.confirm(lambda: run("A"), lambda: run("B"))
+            self.confirm(lambda: run("A"), lambda: run("B"), max_calls=6)
         self.assertEqual("".join(calls), "ABABBA")
         self.assertEqual(json.loads((self.out / "plan.json").read_bytes()), self.plan)
         saved = json.loads((self.out / "evidence.json").read_bytes())

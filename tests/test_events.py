@@ -73,6 +73,14 @@ class EventTests(unittest.TestCase):
         self.assertIn("output exists", retry.stderr)
         self.assertEqual({p.name: p.read_bytes() for p in source.iterdir()}, before)
 
+    def test_call_limit_covers_both_implementations_and_warmups(self):
+        out = self.root / "limited"
+        refusal = self.invoke("--out", out, "--max-calls", "23", status=2)
+        self.assertIn("24 calls", refusal.stderr)
+        self.assertFalse(out.exists())
+        self.invoke("--out", out, "--initial-only", "--max-calls", "12")
+        self.assertEqual(json.loads((out / "evidence.json").read_bytes())["confirmation"], [])
+
     def test_diagnosis_finds_the_first_mismatch_without_writing_files(self):
         self.assertIn("200 IDs", self.invoke("--diagnose").stdout)
         result = self.invoke("--diagnose", "--reverse", status=1)
@@ -81,7 +89,8 @@ class EventTests(unittest.TestCase):
 
     def test_invalid_modes_do_not_start_a_collection(self):
         for args in ((), ("--out", ""), ("--diagnose", "--out", "trial"),
-                     ("--diagnose", "--initial-only"),
+                     ("--diagnose", "--initial-only"), ("--diagnose", "--max-calls", "0"),
+                     ("--out", "trial", "--max-calls", "1", "--max-calls", "24"),
                      ("--diagnose", "--confirm-from", "first"),
                      ("--out", "trial", "--initial-only", "--confirm-from", "first")):
             with self.subTest(args=args):

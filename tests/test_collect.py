@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from deltatrial.collect import collect
 from deltatrial.decision import review
@@ -75,6 +75,37 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(len(ids), 8)
         result = review(original, evidence)
         self.assertTrue(all(pair["correct"] for pair in result["confirmation"]["pairs"]))
+
+    def test_max_calls_counts_both_versions_and_warmups_but_not_encoding(self):
+        self.plan["context"]["warmup"] = 1
+        for initial_only, limit, per_version, measured in (
+            (True, 6, 3, 4), (False, 12, 6, 8), (False, 13, 6, 8), (False, None, 6, 8),
+        ):
+            with self.subTest(initial_only=initial_only, limit=limit):
+                self.out = self.out.with_name(f"limit-{limit}")
+                baseline, candidate = Mock(wraps=batch), Mock(wraps=batch)
+                encode = Mock(wraps=str.encode)
+                with patch("deltatrial.collect.perf_counter_ns", side_effect=range(2 * measured)):
+                    self.collect(baseline, candidate, encode, initial_only=initial_only, max_calls=limit)
+                self.assertEqual(baseline.call_count, per_version)
+                self.assertEqual(candidate.call_count, per_version)
+                self.assertEqual(encode.call_count, measured)
+                self.assertEqual(self.load("plan.json"), self.plan)
+
+    def test_insufficient_max_calls_blocks_the_entire_schedule(self):
+        self.plan["context"]["warmup"] = 1
+        for initial_only, required, limit in ((False, 12, 11), (True, 6, 5), (True, 6, 0)):
+            with self.subTest(initial_only=initial_only, limit=limit):
+                with self.assertRaisesRegex(ValueError, f"requires {required} calls.*limit is {limit}"):
+                    self.collect(self.fail, self.fail, self.fail, initial_only=initial_only, max_calls=limit)
+                self.assertFalse(self.out.exists())
+
+    def test_invalid_max_calls_blocks_execution(self):
+        for limit in (True, False, -1, 8.0, "8"):
+            with self.subTest(limit=limit):
+                with self.assertRaisesRegex(ValueError, "max_calls"):
+                    self.collect(self.fail, self.fail, self.fail, max_calls=limit)
+                self.assertFalse(self.out.exists())
 
     def test_initial_only_preserves_a_wrong_output_for_review(self):
         def wrong():

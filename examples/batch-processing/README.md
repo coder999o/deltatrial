@@ -12,6 +12,9 @@ comparison. Follow the steps below to keep the evidence for review.
 From the repository root with Python 3.11 or newer, run these commands in
 a shell. Choose a fresh directory under a trusted, existing parent for
 each collection. The collector refuses to overwrite previous runs.
+To [limit workload calls](../../docs/collect.md#limit-workload-calls), add
+`--max-calls 24` to the collector command for both phases or `--max-calls 12`
+for a single phase. These totals include warmups.
 
 ```sh
 mkdir -p .trials &&

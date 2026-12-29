@@ -15,3 +15,4 @@
 - Keep failed confirmation warmups from making partial evidence look eligible for another confirmation.
 - Run the event-order example, diagnose a reversed result and confirm a saved batch without editing the script.
 - Compare a combined trial against the first batch you kept with `verify --initial DIR` or `report --initial DIR`.
+- Set `max_calls` in Python or `--max-calls` in either example collector to refuse a schedule over budget before running it.

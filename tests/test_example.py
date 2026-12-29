@@ -131,6 +131,15 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(len(combined["confirmation"]), 2 * plan["pairs"])
         self.assertEqual(path.read_bytes(), original)
 
+    def test_call_limit_refuses_the_whole_trial_before_writing(self):
+        result = self.collect("indexed", "--max-calls", "12")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("24 calls", result.stderr)
+        self.assertFalse(self.out.exists())
+        result = self.collect("indexed", "--initial-only", "--max-calls", "12")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.out / "evidence.json").is_file())
+
     def test_missing_confirmation_source_identifies_the_input(self):
         result = self.collect("indexed", "--confirm-from", self.out.with_name("missing"))
         self.assertNotEqual(result.returncode, 0)

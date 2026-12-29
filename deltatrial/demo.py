@@ -35,7 +35,7 @@ def make_plan(rows, candidate):
     )
 
 
-def collect(out, candidate, initial_only, *, confirm_from=None):
+def collect(out, candidate, initial_only, *, confirm_from=None, max_calls=None):
     rows = ledger.transactions()
     function = CANDIDATES[candidate]
     collect_pairs(
@@ -46,6 +46,7 @@ def collect(out, candidate, initial_only, *, confirm_from=None):
         out=out,
         initial_only=initial_only,
         confirm_from=confirm_from,
+        max_calls=max_calls,
     )
 
 
