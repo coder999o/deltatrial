@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from tests.test_cli import experiment
+from tests.test_cli import experiment, plan_digest
 
 
 class DirectoryTests(unittest.TestCase):
@@ -58,10 +58,75 @@ class DirectoryTests(unittest.TestCase):
         return {p.relative_to(self.root): p.read_bytes() if p.is_file() else None
                 for p in self.root.rglob("*")}
 
-    def test_review_matches_explicit_files_and_leaves_inputs_untouched(self):
-        plan, evidence = experiment()
+    def write_trial(self, directory, plan, evidence, **formatting):
+        directory.mkdir(exist_ok=True)
         for name, data in (("plan", plan), ("evidence", evidence)):
-            (self.root / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+            path = directory / f"{name}.json"
+            path.write_text(json.dumps(data, **formatting), encoding="utf-8")
+
+    def test_matching_initial_only_appends_a_reason(self):
+        plan, evidence = experiment()
+        self.write_trial(self.root, plan, dict(evidence, confirmation=[]), indent=2, sort_keys=True)
+        note = "Initial observations match the supplied first batch."
+        for count, decision, code in ((4, "VERIFIED", 0), (2, "INCONCLUSIVE", 1), (0, "ELIGIBLE", 1)):
+            with self.subTest(decision=decision):
+                trial = dict(evidence, confirmation=evidence["confirmation"][:count])
+                self.write_trial(self.out, plan, trial)
+                before = self.snapshot()
+                plain = self.invoke("verify", self.out)
+                self.assertEqual(plain.returncode, code, plain.stderr)
+                expected = json.loads(plain.stdout)
+                self.assertEqual(expected["decision"], decision)
+                self.assertNotIn(note, expected["reasons"])
+                expected["reasons"].append(note)
+                checked = self.invoke("verify", self.out, "--initial", ".")
+                self.assertEqual(checked.returncode, code, checked.stderr)
+                self.assertEqual(json.loads(checked.stdout), expected)
+                report = self.invoke("report", "--initial", ".", "--plan", self.out / "plan.json",
+                                     "--evidence", self.out / "evidence.json")
+                self.assertEqual(report.returncode, code, report.stderr)
+                self.assertIn(f"## {decision}", report.stdout)
+                self.assertEqual(report.stdout.count(note), 1)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_changed_initial_runs_still_pass_without_comparison(self):
+        for field, value in (("elapsed_ns", 79), ("id", "replacement")):
+            with self.subTest(field=field):
+                plan, evidence = experiment()
+                self.write_trial(self.root, plan, dict(evidence, confirmation=[]))
+                evidence["initial"][1][field] = value
+                self.write_trial(self.out, plan, evidence)
+                before = self.snapshot()
+                plain = self.invoke("verify", self.out)
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+                for action in ("verify", "report"):
+                    self.invalid(action, self.out, "--initial", ".")
+                self.assertEqual(self.snapshot(), before)
+
+    def test_initial_requires_valid_eligible_evidence_and_same_plan(self):
+        plan, evidence = experiment()
+        self.write_trial(self.out, plan, evidence)
+        other = dict(plan, name="other")
+        first = dict(evidence, confirmation=[])
+        for case, saved, original in (
+            ("already confirmed", plan, evidence),
+            ("invalid digest", plan, dict(first, plan_sha256="0" * 64)),
+            ("different plan", other, dict(first, plan_sha256=plan_digest(other))),
+        ):
+            with self.subTest(case=case):
+                self.write_trial(self.root, saved, original)
+                self.invalid("verify", self.out, "--initial", ".")
+
+    def test_initial_requires_one_nonempty_directory_and_a_review_command(self):
+        plan, evidence = experiment()
+        self.write_trial(self.root, plan, dict(evidence, confirmation=[]))
+        self.write_trial(self.out, plan, evidence)
+        self.invalid("demo", "--initial", ".")
+        self.invalid("verify", self.out, "--initial", "")
+        self.invalid("report", self.out, "--initial", ".", "--initial", ".")
+
+    def test_review_matches_explicit_files_and_leaves_inputs_untouched(self):
+        self.write_trial(self.root, *experiment())
         before = self.snapshot()
         for action, fmt in (("verify", "json"), ("report", "markdown")):
             with self.subTest(action=action):
@@ -96,10 +161,9 @@ class DirectoryTests(unittest.TestCase):
 
     def test_non_directory_and_symlink_inputs_are_refused(self):
         source = self.root / "source"
-        source.mkdir()
         plan, evidence = experiment()
-        (source / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
-        (source / "evidence.json").write_text(json.dumps(evidence), encoding="utf-8")
+        self.write_trial(self.root, plan, evidence)
+        self.write_trial(source, plan, dict(evidence, confirmation=[]))
         self.invalid("report", source / "plan.json")
         try:
             self.out.symlink_to(source, target_is_directory=True)
@@ -108,6 +172,7 @@ class DirectoryTests(unittest.TestCase):
                 return
             raise
         self.invalid("verify", self.out)
+        self.invalid("verify", ".", "--initial", self.out)
         self.out.unlink()
         self.out.mkdir()
         (self.out / "plan.json").write_text(json.dumps(plan), encoding="utf-8")

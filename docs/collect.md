@@ -117,10 +117,16 @@ Loading the old plan unchanged in your own script would skip that check.
 
 ```sh
 python3 -m examples.compare_events --confirm-from .trials/first --out .trials/combined &&
-python3 -m deltatrial report .trials/combined
+python3 -m deltatrial report .trials/combined --initial .trials/first
 ```
 
-The flags map to the `initial_only` and `confirm_from` arguments of `collect`.
+Here `--confirm-from` tells the collector which batch to extend.
+[`--initial`](decision-rules.md#compare-with-a-saved-first-batch) tells
+the reviewer which saved copy to compare against. For an independent
+review, use the copy you kept before confirmation.
+
+In Python, pass `initial_only=True` for the first batch and
+`confirm_from=".trials/first"` for the second call to `collect`.
 The collector checks the saved plan against the supplied plan and recomputes
 the initial decision before creating the output directory or invoking any
 callbacks. It copies the original observations into the new evidence and

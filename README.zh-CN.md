@@ -72,6 +72,10 @@ python3 -m deltatrial verify .trials/indexed
 工具只能核对提交的数据。评审者仍需检查参考答案、采集过程和环境，判断数据是否可信。
 结论只覆盖本次实验，不能直接推断生产收益。
 
+如果你已评审过初测，请保留自己的副本。收到复验结果后，给 `verify` 或 `report`
+加上 [`--initial DIR`](docs/decision-rules.md#compare-with-a-saved-first-batch)，
+逐条核对初测记录。即使实验计划相同，初测耗时也可能被替换。
+
 ## 接入自己的 Python 函数
 
 在仓库根目录运行[事件去重示例](examples/compare_events.py)。它处理 2,000 条事件，

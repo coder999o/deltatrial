@@ -86,6 +86,11 @@ did not verify the claim. Exit 2 means the inputs or arguments are invalid.
 A matching plan digest cannot authenticate a collector or prove fresh runs.
 The result covers the declared workload and checks only.
 
+If you already reviewed the first batch, keep your copy. When confirmation
+arrives, add [`--initial DIR`](docs/decision-rules.md#compare-with-a-saved-first-batch)
+to check that every original observation is unchanged. A matching plan
+alone cannot tell you whether the first timings were replaced.
+
 ## Bring your own benchmark
 
 Try the [event deduplication example](examples/compare_events.py) from

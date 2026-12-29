@@ -10,8 +10,8 @@ from time import perf_counter_ns
 from typing import TypeVar
 from uuid import uuid4
 
-from .decision import review
-from .validation import MAX_INT, Invalid, plan_fingerprint, read_json, validate_plan
+from .confirmation import read_eligible_initial
+from .validation import MAX_INT, plan_fingerprint, validate_plan
 
 Output = TypeVar("Output")
 
@@ -115,18 +115,6 @@ def _collect_phase(runs, plan, baseline, candidate, encode):
             _measure(run, function, encode)
 
 
-def _eligible_evidence(plan, source):
-    saved = read_json(source / "plan.json")
-    validate_plan(saved)
-    if saved != plan:
-        raise Invalid("confirmation requires the same plan as the initial batch")
-    evidence = read_json(source / "evidence.json")
-    decision = review(plan, evidence)["decision"]
-    if decision != "ELIGIBLE":
-        raise Invalid(f"confirmation requires ELIGIBLE evidence, got {decision}")
-    return evidence
-
-
 def collect(
     plan: dict,
     *,
@@ -163,7 +151,7 @@ def collect(
         if confirm_from == "":
             raise ValueError("confirmation source cannot be empty")
         source = Path(confirm_from)
-        evidence = _eligible_evidence(plan, source)
+        evidence = read_eligible_initial(plan, source)
         # Compare actual directories, including symlinks and case aliases.
         parent = directory.parent.resolve(strict=True)
         if any(source.samefile(path) for path in (parent, *parent.parents)):

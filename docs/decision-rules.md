@@ -81,6 +81,32 @@ Each complete pair includes IDs, order, raw times, percentage reduction and
 threshold result. The pair's `correct` field is true when both runs match
 the reference, false for a detected mismatch, and null if a required check
 is unavailable without a known mismatch. Reasons group repeated issues by
-phase and identify the first affected run. Missing times yield null comparisons. Phase summaries use
-only pairs with both times, even if correctness failed. Always check the
-decision before interpreting timing data. Keep both inputs alongside the report.
+phase and identify the first affected run. Missing times yield null
+comparisons. Phase summaries use only pairs with both times, even if
+correctness failed. Always check the decision before interpreting timing
+data. Keep both inputs alongside the report.
+
+### Compare with a saved first batch
+
+A candidate that took 80 ns against a 100 ns baseline meets a 20% target.
+Replacing 80 with 79 would still pass under the same plan. To detect such
+changes, keep the original `plan.json` and `evidence.json` together when
+you review the first batch. After [collecting confirmation](collect.md#confirm-a-saved-first-batch),
+check the combined trial against that saved directory.
+
+```sh
+python3 -m deltatrial verify .trials/combined --initial .trials/first
+```
+
+Both `verify` and `report` accept one `--initial DIR` with either review
+input form. The saved directory follows the same file and symlink rules
+as the reviewed directory. The original must be **ELIGIBLE** under the
+same plan. Both inputs are validated before comparing the initial runs
+in order, including IDs, context, times, counts and output digests.
+Whitespace and JSON object key order do not matter.
+
+A mismatch or invalid original exits 2 with a diagnostic and no report.
+A match adds a note to the reasons and preserves the normal decision.
+Missing confirmation still cannot earn **VERIFIED**. Without `--initial`,
+the review checks only the supplied trial. Matching two copies cannot
+establish who collected them or whether confirmation runs are fresh.
