@@ -25,26 +25,25 @@ python3 -m deltatrial demo
 
 ## 保留证据以便复核
 
-每次采集请使用新目录。采集失败时，下面的命令会停止，避免读到旧结果。
+给 `demo` 加上 `--out`，就能在新一轮实测中保存两种方案的结果。
+请指定一个尚不存在的目录。如果采集失败，下面的命令会停止，避免读到旧结果。
 
 示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
 交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。报告能指出哪次测量的摘要有误，
 具体错在哪个账户可查看[示例说明](examples/batch-processing/)。
 
 ```sh
-mkdir -p .trials &&
-python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong &&
-python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
+python3 -m deltatrial demo --out .trials &&
+python3 -m deltatrial report .trials/wrong
 ```
 
 预期结果是 **REJECTED**，退出码为 1。即使速度一栏显示 **Met**，正确性一栏也会显示 **Fail**。
 例如，账户 0 的余额应为 −2,385 分，错误版本却算出了 1,372 分。
 
-接下来换成按账户一次聚合的正确实现。
+采集成功后，直接复核同一次演示中按账户一次聚合的方案，无需重新运行。
 
 ```sh
-python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed &&
-python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+python3 -m deltatrial report .trials/indexed
 ```
 
 每一行对应一对测量。示例要求初测和复验的每一对都至少节省 20% 耗时。
@@ -62,10 +61,11 @@ python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials
 ## 复核已有证据
 
 向提交者索取两份 JSON 文件、代码版本和[采集说明](docs/experiment-format.md#what-to-share-with-a-reviewer)。
-在可信的 DeltaTrial 副本中运行命令，将示例路径替换为收到的文件路径。
+在可信的 DeltaTrial 副本中运行命令，将示例路径替换为包含 `plan.json` 和 `evidence.json` 的目录。
+如需使用其他文件名，可改用 `--plan PATH --evidence PATH`。
 
 ```sh
-python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+python3 -m deltatrial verify .trials/indexed
 ```
 
 命令返回 JSON。退出码 0 表示通过，1 表示有结论但未通过，2 表示参数或输入无效。

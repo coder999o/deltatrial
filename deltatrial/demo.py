@@ -65,14 +65,21 @@ def collect(out, candidate, initial_only, *, confirm_from=None):
     )
 
 
-def run_demo() -> str:
-    """Run the same file-based comparison a reviewer would run."""
+def run_demo(out: Path | None = None) -> str:
+    """Use temporary files by default, or preserve both trials under a new directory."""
+    if out is None:
+        with TemporaryDirectory(prefix="deltatrial-") as temp:
+            return _compare(Path(temp))
+    out.mkdir(mode=0o700)
+    return _compare(out)
+
+
+def _compare(directory: Path) -> str:
     results = {}
-    with TemporaryDirectory(prefix="deltatrial-") as temp:
-        for name in ("wrong", "indexed"):
-            out = Path(temp) / name
-            collect(out, name, initial_only=False)
-            results[name] = review(read_json(out / "plan.json"), read_json(out / "evidence.json"))
+    for name in ("wrong", "indexed"):
+        trial = directory / name
+        collect(trial, name, initial_only=False)
+        results[name] = review(read_json(trial / "plan.json"), read_json(trial / "evidence.json"))
 
     if results["wrong"]["decision"] != "REJECTED":
         raise Invalid("demo failed to detect the incorrect account mapping")

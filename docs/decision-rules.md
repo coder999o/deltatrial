@@ -42,19 +42,31 @@ Run from the checkout with Python 3.11 or newer.
 
 ### Demo
 
-`python3 -m deltatrial demo` takes no options or input files. It runs the
-bundled ledger workload for two candidates, reviews the generated documents
-and removes its temporary directory. The summary shows median time saved
-in each phase. Exit 0 means the demo completed, including the expected
-rejection of the faulty candidate. Exit 2 indicates invalid arguments or a
-demo failure. Use the review commands for automated acceptance checks.
+`python3 -m deltatrial demo` runs the bundled ledger workload for two
+candidates and shows the median time saved in each phase. By default it
+removes its temporary directory. To keep the files, specify `--out DIR`
+with a new directory under an existing trusted parent. Each of `DIR/wrong`
+and `DIR/indexed` will contain a separate `plan.json` and `evidence.json`.
+Existing output directories are refused, even if empty.
+
+Exit 0 means the demo completed, including the expected rejection of the
+faulty candidate. Exit 2 indicates invalid arguments or a demo failure.
+An interrupted demo with `--out` may retain partial files for diagnosis.
+Use a fresh directory for a new run. Use the review commands for automated
+acceptance checks.
 
 ### Verify and report
 
-Both review commands require
-`--plan PATH --evidence PATH` and accept `--format json` or `--format markdown`.
-Use local regular files, up to 2 MiB each, with no final symlink. The verifier
-does not execute commands from either file or modify the experiment.
+Both commands accept a directory containing `plan.json` and `evidence.json`.
+For example, `python3 -m deltatrial report .trials/indexed` reads only those
+two files. For other filenames or locations, use `--plan PATH --evidence PATH`
+instead of a directory. Mixing these forms is a usage error. There is no
+recursive search or automatic selection of a candidate.
+
+Use local regular files up to 2 MiB each. The final component of the
+directory argument and of each input file must not be a symlink. The
+verifier does not run the workload or modify the experiment. Both forms
+accept `--format json` or `--format markdown`.
 
 - `python3 -m deltatrial verify` defaults to JSON.
 - `python3 -m deltatrial report` defaults to Markdown. On ASCII streams,

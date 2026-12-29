@@ -34,13 +34,14 @@ Exit 0 means the demonstration completed.
 
 ## Keep the evidence for review
 
-To inspect the individual timings, collect each candidate in a fresh directory.
-If collection fails, the commands below stop before reading an old report.
+Add `--out` to keep the measurements behind the summary. This runs a new
+demo and saves both candidates in separate folders. Choose a new directory
+each time. The commands stop if collection fails, so a previous result
+cannot pass for a fresh one.
 
 ```sh
-mkdir -p .trials &&
-python3 examples/batch-processing/collect.py --candidate wrong --out .trials/wrong &&
-python3 -m deltatrial report --plan .trials/wrong/plan.json --evidence .trials/wrong/evidence.json
+python3 -m deltatrial demo --out .trials &&
+python3 -m deltatrial report .trials/wrong
 ```
 
 **REJECTED** (exit 1) is the expected result. Even when the speed target
@@ -48,11 +49,11 @@ shows **Met**, the **Correct** column shows **Fail**. The digest covers every
 balance, including [account 0](examples/batch-processing/), which received
 1,372 cents instead of −2,385.
 
-Now try a single-pass implementation that keeps the account IDs.
+After a successful collection, review the indexed candidate from that
+same demo without running the workload again.
 
 ```sh
-python3 examples/batch-processing/collect.py --candidate indexed --out .trials/indexed &&
-python3 -m deltatrial report --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+python3 -m deltatrial report .trials/indexed
 ```
 
 Read each row as a pair of timings. The example requires at least 20% less
@@ -73,10 +74,11 @@ A fast median alone cannot earn **VERIFIED**.
 Ask for both JSON files and a link to the reviewed code revision. Check
 the [collection notes](docs/experiment-format.md#what-to-share-with-a-reviewer)
 for the workload, reference and threshold. From your trusted DeltaTrial
-checkout, substitute the paths to the two files in this example.
+checkout, point `verify` at the directory containing `plan.json` and
+`evidence.json`. For custom filenames, use `--plan PATH --evidence PATH`.
 
 ```sh
-python3 -m deltatrial verify --plan .trials/indexed/plan.json --evidence .trials/indexed/evidence.json
+python3 -m deltatrial verify .trials/indexed
 ```
 
 Exit 0 means verified under the supplied plan. Exit 1 means the review
