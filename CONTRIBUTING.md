@@ -6,8 +6,10 @@ Try the [ledger example](examples/batch-processing/) in a fresh directory.
 
 The [test workflow](.github/workflows/tests.yml) runs the same suite on
 pushes to the public repository's `main` branch. It covers Python 3.11 and
-3.14 on Linux, 3.12 on macOS and 3.13 on Windows. For a pull request,
-include the Python version, operating system and local test results.
+3.14 on Linux, 3.12 on Intel macOS and 3.13 on Windows. For a pull request,
+include the Python version, operating system, architecture and local test
+results. If you use Apple silicon, run the suite with a native interpreter
+to complement the Intel job.
 
 For a change to the decision policy, include the smallest plan and
 measurements that demonstrate the old and intended outcomes. Test both

@@ -19,7 +19,8 @@ jobs:
         include:
           - os: ubuntu-24.04
             python: "3.11"
-          - os: macos-15
+          # Use the standard Intel pool while hosted macOS ARM64 capacity is constrained.
+          - os: macos-15-intel
             python: "3.12"
           - os: windows-2025
             python: "3.13"
