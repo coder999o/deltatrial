@@ -205,6 +205,55 @@ class CollectionTests(unittest.TestCase):
                 self.assertIsNone(evidence["initial"][-1]["output_sha256"])
                 self.assertEqual(review(self.plan, evidence)["decision"], "INCONCLUSIVE")
 
+    def test_deferred_work_cannot_pass_as_a_fast_candidate(self):
+        now = 0
+        consumed = []
+
+        def eager():
+            nonlocal now
+            now += 100
+            count, output = batch()
+            return count, [output]
+
+        def deferred():
+            consumed.append(True)
+            yield from eager()[1]
+
+        def candidate():
+            nonlocal now
+            now += 1
+            return 1000, deferred()
+
+        encode = Mock(side_effect=lambda parts: "".join(parts).encode())
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=lambda: now):
+            with self.assertRaisesRegex(TypeError, "iterator"):
+                self.collect(eager, candidate, encode)
+            self.assertEqual(consumed, [])
+            self.assertEqual(encode.call_count, 1)
+            evidence = self.load("evidence.json")
+            self.assertEqual(len(evidence["initial"]), 2)
+            failed = evidence["initial"][-1]
+            self.assertEqual(failed["records"], 1000)
+            self.assertIsNone(failed["elapsed_ns"])
+            self.assertIsNone(failed["output_sha256"])
+            result = review(self.plan, evidence)
+            self.assertEqual(result["decision"], "INCONCLUSIVE")
+            self.assertIsNone(result["initial"]["pairs"][0]["threshold_met"])
+            self.assertIsNone(result["initial"]["median_pct"])
+
+            self.out = self.out.with_name("materialized")
+            self.collect(eager, eager, encode)
+            self.assertEqual(review(self.plan, self.load("evidence.json"))["decision"],
+                             "BELOW_THRESHOLD")
+
+    def test_baseline_iterator_stops_before_encoding_or_running_the_candidate(self):
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=[0, 100]):
+            with self.assertRaisesRegex(TypeError, "iterator"):
+                self.collect(lambda: (1000, iter(["answer"])), self.fail, self.fail)
+        evidence = self.load("evidence.json")
+        self.assertEqual(review(self.plan, evidence)["decision"], "INCONCLUSIVE")
+        self.assertIsNone(evidence["initial"][0]["elapsed_ns"])
+
     def test_only_callback_time_counts_toward_threshold(self):
         now = 0
 

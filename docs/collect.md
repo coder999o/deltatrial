@@ -184,7 +184,8 @@ appears. If conditions change, start a new comparison.
   either implementation.
 - **Time the same work.** Each synchronous, zero-argument function returns
   a tuple of the actual processed count and fully computed result. Finish
-  lazy work inside the timed call. Use immutable inputs or reset state fairly.
+  [lazy work inside the timed call](#keep-computation-inside-the-timer).
+  Use immutable inputs or reset state fairly.
   Use a batch large enough to measure on your system. A zero clock delta
   stops collection with a ValueError. The collector never rounds it up.
 - **Define equality.** Supply a deterministic encoder returning bytes. Encode
@@ -204,6 +205,25 @@ Use only trusted local callbacks. They run with your process permissions,
 without a sandbox, timeout or rollback. Collection returns `None` and does
 not decide whether to adopt a change. Review the saved files with
 [`verify` or `report`](decision-rules.md#verify-and-report).
+
+## Keep computation inside the timer
+
+If a function returns `(count, map(transform, rows))`, the timer stops
+before `transform` runs. An encoder that consumes the iterator can then
+produce the right digest while the recorded time covers only setup.
+
+Return `(count, list(map(transform, rows)))` so the timed function finishes
+the work. Apply the same timing boundary to both implementations.
+
+For measured calls, `collect` raises `TypeError` if the output itself is
+an iterator, including a generator or an iterator over an existing list.
+It stops before encoding and keeps the reported count with a null time
+and digest. A pair with this missing time shows no speed result.
+
+The check does not inspect warmup results, nested values or work hidden
+in custom objects. Saved v1 files cannot show when an encoder did the
+work. If an earlier comparison deferred work to the encoder, correct
+the functions and collect both batches again in a new directory.
 
 ## Interpret an interrupted warmup
 
