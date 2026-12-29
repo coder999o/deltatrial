@@ -88,33 +88,21 @@ The result covers the declared workload and checks only.
 
 ## Bring your own benchmark
 
-The [runnable Python example](docs/collect.md) compares two ways to
-remove duplicate events while preserving their order. Use trusted local
-functions that return the number of records processed and the completed
-output. Once you have the functions, encoder and independent answer,
-build the plan and collect both batches.
+Try the [event deduplication example](examples/compare_events.py) from
+the checkout root. It processes 2,000 events and checks that all 200
+distinct IDs appear in the order first seen. Use a new output directory.
 
-```python
-from deltatrial.collect import build_plan, collect
-
-plan = build_plan(
-    name="event-order", baseline="list-v1", candidate="dict-v1",
-    dataset_bytes=encode(events), reference_bytes=encode(expected),
-    records=len(events), evaluator="ordered-ids-v1",
-    timing="deduplicate-and-materialize", min_improvement_bps=2000,
-)
-
-collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+```sh
+mkdir -p .trials &&
+python3 -m examples.compare_events --out .trials/events &&
+python3 -m deltatrial report .trials/events
 ```
 
-`build_plan` hashes the input, reference and runtime details. DeltaTrial
-times each function call and encodes the output afterwards. Run
-`python3 -m deltatrial report trial-1` to check correctness and timing.
-
-To review the first batch separately, use `initial_only=True`. Once it
-qualifies, [confirm the saved observations](docs/collect.md#confirm-a-saved-first-batch)
-with `confirm_from` in a fresh output directory. Rebuild the plan before
-confirmation to catch changes such as a Python version switch.
+To adapt it, replace the input, independent answer, encoder and two
+functions. Each function returns the number of events processed and the
+completed output. The [collector guide](docs/collect.md) shows how to
+locate the first wrong ID and [confirm a saved batch](docs/collect.md#confirm-a-saved-first-batch)
+without editing the script between runs.
 
 If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
 directly and review it without running the workload again.

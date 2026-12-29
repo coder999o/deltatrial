@@ -74,30 +74,19 @@ python3 -m deltatrial verify .trials/indexed
 
 ## 接入自己的 Python 函数
 
-[完整示例](docs/collect.md)对比两种事件去重方法，要求保留首次出现的顺序。
-两个受信任的本地函数分别返回实际处理的记录数和计算完成的结果。
-按示例准备好函数、编码器和独立参考答案后，就可以生成计划并采集两批数据。
+在仓库根目录运行[事件去重示例](examples/compare_events.py)。它处理 2,000 条事件，
+检查 200 个不同的 ID 是否保留首次出现的顺序。每次采集请使用新目录。
 
-```python
-from deltatrial.collect import build_plan, collect
-
-plan = build_plan(
-    name="event-order", baseline="list-v1", candidate="dict-v1",
-    dataset_bytes=encode(events), reference_bytes=encode(expected),
-    records=len(events), evaluator="ordered-ids-v1",
-    timing="deduplicate-and-materialize", min_improvement_bps=2000,
-)
-
-collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+```sh
+mkdir -p .trials &&
+python3 -m examples.compare_events --out .trials/events &&
+python3 -m deltatrial report .trials/events
 ```
 
-`build_plan` 自动计算输入、参考结果和运行环境的摘要。
-采集器只对函数调用计时，随后编码输出。用 `python3 -m deltatrial report trial-1` 复核正确性和耗时。
-
-如需先评审初测结果，可用 `initial_only=True`。初测判为 `ELIGIBLE` 后，
-通过 [`confirm_from`](docs/collect.md#confirm-a-saved-first-batch) 指定初测目录，只运行复验。
-复验前重新生成计划，这样才能发现 Python 版本等条件的变化。
-新目录会保留两批数据，原始文件保持不变。
+接入自己的任务时，替换输入、独立参考答案、编码器和两个被测函数。
+每个函数都要返回实际处理的记录数和完整输出。
+[采集指南](docs/collect.md)演示如何定位首个错误的 ID，
+以及如何直接[复验已保存的初测结果](docs/collect.md#confirm-a-saved-first-batch)，无需在两次采集之间改脚本。
 
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 

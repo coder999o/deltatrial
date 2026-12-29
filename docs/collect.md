@@ -3,64 +3,75 @@
 Suppose an event processor must preserve the first occurrence of every ID.
 A list scan and a dictionary can both do the job. Before comparing them,
 define the expected order independently. Here the first 200 events are
-distinct and the remaining nine batches are exact repeats.
+distinct and deliberately unsorted. The remaining nine blocks are exact
+repeats, so sorting the unique IDs would give the wrong answer.
 
-Use Python 3.11+ from the root of a trusted checkout, or an environment
-with DeltaTrial installed. Save this example as `compare_events.py` in that
-directory. Use a fresh output directory each time.
-
-```python
-import json
-
-from deltatrial.collect import build_plan, collect
-
-expected = tuple(range(200))
-events = expected * 10
-
-
-def encode(ids):
-    return json.dumps(ids, separators=(",", ":")).encode("ascii")
-
-
-def scan():
-    unique = []
-    processed = 0
-    for event in events:
-        if event not in unique:
-            unique.append(event)
-        processed += 1
-    return processed, unique
-
-
-def indexed():
-    unique = {}
-    processed = 0
-    for event in events:
-        unique[event] = None
-        processed += 1
-    return processed, list(unique)
-
-
-plan = build_plan(
-    name="event-order", baseline="list-v1", candidate="dict-v1",
-    dataset_bytes=encode(events), reference_bytes=encode(expected),
-    records=len(events), evaluator="ordered-ids-v1",
-    timing="deduplicate-and-materialize", min_improvement_bps=2000,
-)
-
-collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
-```
+Run the [complete example](../examples/compare_events.py) from the root of
+a trusted checkout with Python 3.11+. Choose a fresh output directory for
+each collection. Exit 0 from the example means it saved both files. Check
+the report for the decision. If you already collected `.trials/events`
+from the README, [skip to the ordering error](#locate-an-ordering-error).
 
 ```sh
-python3 compare_events.py &&
-python3 -m deltatrial report trial-1
+mkdir -p .trials &&
+python3 -m examples.compare_events --out .trials/events &&
+python3 -m deltatrial report .trials/events
 ```
 
 Inspect the correctness and speed columns separately. The input contains
 2,000 events and the output contains 200 IDs. Returning the number of unique
-IDs as the processed count would fail the reference check. To try another
-failure, reverse the candidate's list and collect in a new directory. The
-record count will still match, but the changed order will yield **REJECTED**.
+IDs as the processed count would fail the reference check.
+
+## Locate an ordering error
+
+Run the deliberately reversed candidate. Its count and set of IDs match,
+but changing the order changes the digest and yields **REJECTED**
+(report exit 1).
+
+```sh
+mkdir -p .trials &&
+python3 -m examples.compare_events --reverse --out .trials/reversed &&
+python3 -m deltatrial report .trials/reversed
+```
+
+The evidence stores digests. To find the first difference, run one fresh,
+untimed call on the same synthetic input.
+
+```sh
+python3 -m examples.compare_events --reverse --diagnose
+```
+
+Expect `First mismatch at index 0: expected 11, got 174.` and exit 1.
+Without `--reverse`, the check succeeds with exit 0. This local check
+neither reads nor changes saved measurements. It cannot tell you what
+a previous call returned. For private workloads, report only the index
+and inspect values locally.
+
+## Use the collector in your own project
+
+For a separate project, activate its virtual environment and run
+`python3 -m pip install .` from the trusted DeltaTrial checkout root.
+Pip may need network access to fetch build tools. The checkout examples
+above run without installation.
+
+Copy [compare_events.py](../examples/compare_events.py) into your project.
+From there, run `python3 compare_events.py --help`. To try the Python API,
+save the following as a separate script beside the copy and run it to
+collect both phases in `trial-1`. When adapting the example, replace the
+functions, encoder, input and reference together.
+
+```python
+from compare_events import EVENTS, EXPECTED, encode, indexed, scan
+from deltatrial.collect import build_plan, collect
+
+plan = build_plan(
+    name="event-order", baseline="list-v1", candidate="dict-v1",
+    dataset_bytes=encode(EVENTS), reference_bytes=encode(EXPECTED),
+    records=len(EVENTS), evaluator="ordered-ids-v1",
+    timing="deduplicate-and-materialize", min_improvement_bps=2000,
+)
+collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
+```
 
 ## What the plan records
 
@@ -86,44 +97,36 @@ directly to `collect`.
 
 ## Confirm a saved first batch
 
-If you want to review the first batch before spending time on confirmation,
-replace the final `collect(...)` call in the example with the following call.
+The commands below run from the checkout root. For a standalone copy,
+replace `python3 -m examples.compare_events` with `python3 compare_events.py`.
 
-```python
-collect(plan, baseline=scan, candidate=indexed, encode=encode,
-        initial_only=True, out="first")
-```
-
-Run the script and inspect the result. An **ELIGIBLE** report exits with
-code 1 because the change still needs fresh measurements.
+Use `--initial-only` to review the first batch before confirming. An
+**ELIGIBLE** report exits with code 1 because the change still needs
+fresh measurements.
 
 ```sh
-python3 compare_events.py &&
-python3 -m deltatrial report first
+mkdir -p .trials &&
+python3 -m examples.compare_events --initial-only --out .trials/first &&
+python3 -m deltatrial report .trials/first
 ```
 
-Only for **ELIGIBLE**, replace the call with the one below. Use the same
-trusted implementations and plan. Check the runtime, input, reference and
-timing conditions again before collecting. Run the whole script again so
-`build_plan` captures the current runtime. Loading the old plan unchanged
-would skip that check. For example, switching Python versions between
-batches now causes a plan mismatch when you rebuild.
-
-```python
-collect(plan, baseline=scan, candidate=indexed, encode=encode,
-        confirm_from="first", out="combined")
-```
+Only for **ELIGIBLE**, run the same script with `--confirm-from`. Check
+the runtime, input, reference and timing conditions again. The example
+rebuilds the plan, so switching Python versions causes a plan mismatch.
+Loading the old plan unchanged in your own script would skip that check.
 
 ```sh
-python3 compare_events.py &&
-python3 -m deltatrial report combined
+python3 -m examples.compare_events --confirm-from .trials/first --out .trials/combined &&
+python3 -m deltatrial report .trials/combined
 ```
 
+The flags map to the `initial_only` and `confirm_from` arguments of `collect`.
 The collector checks the saved plan against the supplied plan and recomputes
 the initial decision before creating the output directory or invoking any
 callbacks. It copies the original observations into the new evidence and
 runs only the confirmation warmups and pairs. Review the combined files.
-Choose a new output directory outside the source tree. The original files
+Choose a new directory outside the initial batch directory. Here
+`.trials/combined` is a sibling of `.trials/first`. The original files
 remain unchanged. A plan mismatch, an incomplete first batch or any
 existing confirmation observations block collection. You cannot combine
 `initial_only=True` and `confirm_from`.

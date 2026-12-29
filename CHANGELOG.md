@@ -13,3 +13,4 @@
 - Build a validated v1 plan from input and reference bytes with `deltatrial.collect.build_plan`, including a runtime fingerprint.
 - Reject empty confirmation paths so a missing directory name cannot select an unrelated trial in the working directory.
 - Keep failed confirmation warmups from making partial evidence look eligible for another confirmation.
+- Run the event-order example, diagnose a reversed result and confirm a saved batch without editing the script.
