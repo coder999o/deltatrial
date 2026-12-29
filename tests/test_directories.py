@@ -64,6 +64,28 @@ class DirectoryTests(unittest.TestCase):
             path = directory / f"{name}.json"
             path.write_text(json.dumps(data, **formatting), encoding="utf-8")
 
+    def test_repeated_options_cannot_replace_the_reviewed_evidence(self):
+        plan, evidence = experiment()
+        self.write_trial(self.root, plan, evidence)
+        evidence["confirmation"][1]["records"] -= 1
+        self.write_trial(self.out, plan, evidence)
+        for directory, decision, status in ((self.out, "REJECTED", 1), (".", "VERIFIED", 0)):
+            result = self.invoke("verify", directory)
+            self.assertEqual(result.returncode, status)
+            self.assertEqual(json.loads(result.stdout)["decision"], decision)
+        before = self.snapshot()
+        for args in (
+            ("--evidence", self.out / "evidence.json", "verify", "--plan", "plan.json",
+             "--evidence=evidence.json"),
+            ("report", "--plan", self.out / "plan.json", "--plan", "plan.json",
+             "--evidence", "evidence.json"),
+            ("verify", ".", "--format=json", "--format", "markdown"),
+            ("demo", "--out", self.out, "--out", "replacement"),
+        ):
+            with self.subTest(args=args):
+                self.invalid(*args)
+                self.assertEqual(self.snapshot(), before)
+
     def test_matching_initial_only_appends_a_reason(self):
         plan, evidence = experiment()
         self.write_trial(self.root, plan, dict(evidence, confirmation=[]), indent=2, sort_keys=True)

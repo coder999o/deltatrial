@@ -6,6 +6,7 @@ import stat
 import sys
 from pathlib import Path
 
+from .arguments import StoreOnce
 from .confirmation import review_with_initial
 from .decision import review
 from .report import markdown
@@ -34,12 +35,12 @@ def main():
                         help="verify outputs JSON, report outputs Markdown, demo runs both ledger candidates")
     parser.add_argument("directory", nargs="?", type=_path,
                         help="review a directory containing plan.json and evidence.json")
-    parser.add_argument("--plan", type=_path, help="explicit review plan path")
-    parser.add_argument("--evidence", type=_path, help="explicit review evidence path")
-    parser.add_argument("--initial", type=_path, metavar="DIR", action="append",
+    parser.add_argument("--plan", action=StoreOnce, type=_path, help="explicit review plan path")
+    parser.add_argument("--evidence", action=StoreOnce, type=_path, help="explicit review evidence path")
+    parser.add_argument("--initial", action=StoreOnce, type=_path, metavar="DIR",
                         help="check against a previously reviewed eligible first batch")
-    parser.add_argument("--out", type=_path, help="save demo candidates in a new directory")
-    parser.add_argument("--format", choices=("json", "markdown"))
+    parser.add_argument("--out", action=StoreOnce, type=_path, help="save demo candidates in a new directory")
+    parser.add_argument("--format", action=StoreOnce, choices=("json", "markdown"))
     args = parser.parse_intermixed_args()
     if args.action == "demo":
         if any((args.directory, args.plan, args.evidence, args.format, args.initial)):
@@ -58,8 +59,6 @@ def main():
         return 0
     if args.out is not None:
         parser.error("--out is only available for demo")
-    if args.initial and len(args.initial) > 1:
-        parser.error("supply --initial only once")
     if args.directory is not None:
         if args.plan or args.evidence:
             parser.error("use a directory or explicit files, not both")
@@ -73,8 +72,8 @@ def main():
         plan = read_json(args.plan)
         evidence = read_json(args.evidence)
         if args.initial:
-            _check_directory(args.initial[0])
-            result = review_with_initial(plan, evidence, args.initial[0])
+            _check_directory(args.initial)
+            result = review_with_initial(plan, evidence, args.initial)
         else:
             result = review(plan, evidence)
     except (Invalid, OSError) as exc:

@@ -114,9 +114,13 @@ limit, `collect` raises `ValueError` with the required and allowed counts
 before creating the output directory or calling either implementation. It never
 shortens a batch. A limit of zero blocks every valid plan.
 
-The two example collectors accept `--max-calls N` once per invocation and
-exit 2 on refusal. For example, `--max-calls 12` permits either single
-phase below. Each invocation has its own limit. It does not bound elapsed
+Both example collectors exit with code 2 before running the workload or
+creating a directory if you repeat an option that takes a value, such as
+`--out` or `--max-calls`.
+
+They also exit with code 2 if the schedule exceeds `--max-calls N`.
+For example, `--max-calls 12` permits either single phase below.
+Each invocation has its own limit. It does not bound elapsed
 time, preparation, encoding or work inside a callback. The limit stays
 local to the collector and does not change the plan or the decision.
 

@@ -38,7 +38,9 @@ dataset and review it under a separate plan.
 
 ## Command contract
 
-Run from the checkout with Python 3.11 or newer.
+Run from the checkout with Python 3.11 or newer. Supply each option that
+takes a value at most once. For example, passing two `--evidence` paths
+exits with code 2 before DeltaTrial reads either file or issues a decision.
 
 ### Demo
 

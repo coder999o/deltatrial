@@ -87,6 +87,15 @@ class EventTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "First mismatch at index 0: expected 11, got 174.")
         self.assertEqual(list(self.root.iterdir()), [])
 
+    def test_empty_values_cannot_hide_repeated_options(self):
+        for args in (("--out", "", "--out=trial"),
+                     ("--out", "trial", "--confirm-from", "", "--confirm-from", "first")):
+            with self.subTest(args=args):
+                result = self.invoke(*args, status=2)
+                self.assertIn("only once", result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertEqual(list(self.root.iterdir()), [])
+
     def test_invalid_modes_do_not_start_a_collection(self):
         for args in ((), ("--out", ""), ("--diagnose", "--out", "trial"),
                      ("--diagnose", "--initial-only"), ("--diagnose", "--max-calls", "0"),

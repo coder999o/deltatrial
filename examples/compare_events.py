@@ -3,6 +3,7 @@
 import argparse
 import json
 
+from deltatrial.arguments import StoreOnce
 from deltatrial.collect import build_plan, collect
 
 # A stride coprime to 200 visits each ID once, in a different order from sorted().
@@ -59,21 +60,18 @@ def diagnose(candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--out", metavar="DIR", help="Save evidence in a new directory")
+    mode.add_argument("--out", action=StoreOnce, metavar="DIR", help="Save evidence in a new directory")
     mode.add_argument("--diagnose", action="store_true", help="Check one untimed candidate call")
     parser.add_argument("--reverse", action="store_true", help="Try a candidate with the wrong order")
-    parser.add_argument("--max-calls", type=int, action="append", metavar="N",
+    parser.add_argument("--max-calls", action=StoreOnce, type=int, metavar="N",
                         help="Limit total baseline and candidate calls, including warmups")
     phase = parser.add_mutually_exclusive_group()
     phase.add_argument("--initial-only", action="store_true", help="Save just the initial batch")
-    phase.add_argument("--confirm-from", metavar="DIR", help="Confirm a saved eligible batch")
+    phase.add_argument("--confirm-from", action=StoreOnce, metavar="DIR", help="Confirm a saved eligible batch")
     args = parser.parse_args()
-    if args.max_calls and len(args.max_calls) > 1:
-        parser.error("supply --max-calls only once")
-    max_calls = args.max_calls[0] if args.max_calls else None
     candidate = reversed_ids if args.reverse else indexed
     if args.diagnose:
-        if args.initial_only or args.confirm_from is not None or max_calls is not None:
+        if args.initial_only or args.confirm_from is not None or args.max_calls is not None:
             parser.error("phase options and --max-calls require --out")
         return diagnose(candidate)
 
@@ -88,7 +86,7 @@ def main():
     )
     try:
         collect(plan, baseline=scan, candidate=candidate, encode=encode, out=args.out,
-                initial_only=args.initial_only, confirm_from=args.confirm_from, max_calls=max_calls)
+                initial_only=args.initial_only, confirm_from=args.confirm_from, max_calls=args.max_calls)
     except FileExistsError:
         parser.error("output exists, choose a new directory")
     except OSError:

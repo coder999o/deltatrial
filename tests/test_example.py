@@ -140,6 +140,18 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.out / "evidence.json").is_file())
 
+    def test_repeated_options_cannot_redirect_collection(self):
+        other = self.out.with_name("replacement")
+        for flags in (("--candidate=indexed",), ("--out", other),
+                      ("--max-calls", "0", "--max-calls=24"),
+                      ("--confirm-from", "first", "--confirm-from", "second")):
+            with self.subTest(flags=flags):
+                result = self.collect("wrong", *flags)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, "")
+                self.assertIn("only once", result.stderr)
+                self.assertEqual(list(self.out.parent.iterdir()), [])
+
     def test_missing_confirmation_source_identifies_the_input(self):
         result = self.collect("indexed", "--confirm-from", self.out.with_name("missing"))
         self.assertNotEqual(result.returncode, 0)
