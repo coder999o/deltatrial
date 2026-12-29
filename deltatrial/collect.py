@@ -5,6 +5,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
+import platform
 from time import perf_counter_ns
 from typing import TypeVar
 from uuid import uuid4
@@ -13,6 +14,58 @@ from .decision import review
 from .validation import MAX_INT, Invalid, plan_fingerprint, read_json, validate_plan
 
 Output = TypeVar("Output")
+
+
+def build_plan(
+    *,
+    name: str,
+    baseline: str,
+    candidate: str,
+    dataset_bytes: bytes,
+    reference_bytes: bytes,
+    records: int,
+    evaluator: str,
+    timing: str,
+    min_improvement_bps: int,
+    pairs: int = 4,
+    warmup: int = 2,
+) -> dict:
+    """Build a validated v1 plan without running a benchmark or writing files.
+
+    Encode the fixed input and the independent expected output before calling.
+    Use the same output encoder for collect(). Rebuild before confirmation
+    to compare the current input, reference and runtime with the saved plan.
+    """
+    if not isinstance(dataset_bytes, bytes):
+        raise TypeError("dataset_bytes must be bytes")
+    if not isinstance(reference_bytes, bytes):
+        raise TypeError("reference_bytes must be bytes")
+    runtime = [
+        platform.system(), platform.release(), platform.machine(),
+        platform.python_implementation(), platform.python_version(),
+    ]
+    runtime_bytes = json.dumps(runtime, separators=(",", ":")).encode("ascii")
+    plan = {
+        "schema_version": 1,
+        "name": name,
+        "baseline": baseline,
+        "candidate": candidate,
+        "context": {
+            "dataset": sha256(dataset_bytes).hexdigest(),
+            "environment": sha256(runtime_bytes).hexdigest(),
+            "evaluator": evaluator,
+            "timing": timing,
+            "warmup": warmup,
+        },
+        "expected": {
+            "records": records,
+            "output_sha256": sha256(reference_bytes).hexdigest(),
+        },
+        "pairs": pairs,
+        "min_improvement_bps": min_improvement_bps,
+    }
+    validate_plan(plan)
+    return plan
 
 
 def _measure(runs, version, context, function, encode):

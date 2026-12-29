@@ -3,21 +3,15 @@
 from hashlib import sha256
 import json
 from pathlib import Path
-import platform
 from tempfile import TemporaryDirectory
 
 from . import ledger
-from .collect import collect as collect_pairs
+from .collect import build_plan, collect as collect_pairs
 from .decision import review
 from .validation import Invalid, read_json
 
 
 CANDIDATES = {"indexed": ledger.indexed, "wrong": ledger.wrong}
-
-
-def digest(value):
-    data = json.dumps(value, sort_keys=True, separators=(",", ":")).encode("ascii")
-    return sha256(data).hexdigest()
 
 
 def encode_balances(balances):
@@ -26,29 +20,19 @@ def encode_balances(balances):
 
 def make_plan(rows, candidate):
     revision = sha256(Path(ledger.__file__).read_bytes()).hexdigest()
-    environment = digest([
-        platform.system(), platform.release(), platform.machine(),
-        platform.python_implementation(), platform.python_version(),
-    ])
-    return {
-        "schema_version": 1,
-        "name": "balances",
-        "baseline": f"scan-{revision}",
-        "candidate": f"{candidate}-{revision}",
-        "context": {
-            "dataset": digest(rows),
-            "environment": environment,
-            "evaluator": f"reference-{revision}",
-            "timing": "aggregation-only",
-            "warmup": 2,
-        },
-        "expected": {
-            "records": len(rows),
-            "output_sha256": sha256(encode_balances(ledger.reference(rows))).hexdigest(),
-        },
-        "pairs": 4,
-        "min_improvement_bps": 2000,
-    }
+    return build_plan(
+        name="balances",
+        baseline=f"scan-{revision}",
+        candidate=f"{candidate}-{revision}",
+        dataset_bytes=json.dumps(rows, separators=(",", ":")).encode("ascii"),
+        reference_bytes=encode_balances(ledger.reference(rows)),
+        records=len(rows),
+        evaluator=f"reference-{revision}",
+        timing="aggregation-only",
+        min_improvement_bps=2000,
+        pairs=4,
+        warmup=2,
+    )
 
 
 def collect(out, candidate, initial_only, *, confirm_from=None):

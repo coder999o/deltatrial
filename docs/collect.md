@@ -10,10 +10,9 @@ with DeltaTrial installed. Save this example as `compare_events.py` in that
 directory. Use a fresh output directory each time.
 
 ```python
-from hashlib import sha256
 import json
 
-from deltatrial.collect import collect
+from deltatrial.collect import build_plan, collect
 
 expected = tuple(range(200))
 events = expected * 10
@@ -42,32 +41,19 @@ def indexed():
     return processed, list(unique)
 
 
-plan = {
-    "schema_version": 1,
-    "name": "event-order",
-    "baseline": "list-v1",
-    "candidate": "dict-v1",
-    "context": {
-        "dataset": sha256(encode(events)).hexdigest(),
-        "environment": "local-1",
-        "evaluator": "ordered-ids-v1",
-        "timing": "deduplicate-and-materialize",
-        "warmup": 2,
-    },
-    "expected": {
-        "records": len(events),
-        "output_sha256": sha256(encode(expected)).hexdigest(),
-    },
-    "pairs": 4,
-    "min_improvement_bps": 2000,
-}
+plan = build_plan(
+    name="event-order", baseline="list-v1", candidate="dict-v1",
+    dataset_bytes=encode(events), reference_bytes=encode(expected),
+    records=len(events), evaluator="ordered-ids-v1",
+    timing="deduplicate-and-materialize", min_improvement_bps=2000,
+)
 
 collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
 ```
 
 ```sh
 python3 compare_events.py &&
-python3 -m deltatrial report --plan trial-1/plan.json --evidence trial-1/evidence.json
+python3 -m deltatrial report trial-1
 ```
 
 Inspect the correctness and speed columns separately. The input contains
@@ -75,6 +61,28 @@ Inspect the correctness and speed columns separately. The input contains
 IDs as the processed count would fail the reference check. To try another
 failure, reverse the candidate's list and collect in a new directory. The
 record count will still match, but the changed order will yield **REJECTED**.
+
+## What the plan records
+
+`build_plan` creates a [v1 plan](experiment-format.md) in memory. It hashes
+the input snapshot and the independent reference output with SHA-256.
+Pass both as bytes. Use the same encoder for the reference and measured
+outputs. Keep your own copy of the input so you can repeat the comparison.
+The plan contains the digests, declared identifiers and settings.
+
+Choose the threshold before measuring. Here `2000` basis points means
+20% less time. The defaults are four pairs per phase and two untimed
+warmups per implementation per phase. Set `pairs` to an even integer from
+2 to 200 and `warmup` to an integer from 0 to 100 to change them.
+Invalid plan values raise `ValueError`. Non-byte inputs to `dataset_bytes`
+or `reference_bytes` raise `TypeError`.
+
+The environment digest covers the operating system, release, architecture,
+Python implementation and Python version. It cannot distinguish identical
+runtimes on different machines or detect changes in load, dependencies or
+build flags. Check these separately. For a dataset too large to encode in
+memory or a custom environment ID, pass a [v1 dictionary](experiment-format.md)
+directly to `collect`.
 
 ## Confirm a saved first batch
 
@@ -91,12 +99,15 @@ code 1 because the change still needs fresh measurements.
 
 ```sh
 python3 compare_events.py &&
-python3 -m deltatrial report --plan first/plan.json --evidence first/evidence.json
+python3 -m deltatrial report first
 ```
 
 Only for **ELIGIBLE**, replace the call with the one below. Use the same
 trusted implementations and plan. Check the runtime, input, reference and
-timing conditions again before collecting.
+timing conditions again before collecting. Run the whole script again so
+`build_plan` captures the current runtime. Loading the old plan unchanged
+would skip that check. For example, switching Python versions between
+batches now causes a plan mismatch when you rebuild.
 
 ```python
 collect(plan, baseline=scan, candidate=indexed, encode=encode,
@@ -105,7 +116,7 @@ collect(plan, baseline=scan, candidate=indexed, encode=encode,
 
 ```sh
 python3 compare_events.py &&
-python3 -m deltatrial report --plan combined/plan.json --evidence combined/evidence.json
+python3 -m deltatrial report combined
 ```
 
 The collector checks the saved plan against the supplied plan and recomputes
@@ -124,10 +135,10 @@ appears. If conditions change, start a new comparison.
 
 ## Adapt the measurement
 
-- **Freeze the task.** Use the [v1 plan](experiment-format.md), including
-  accurate version and environment IDs. Replace the example's 20% target
-  with a threshold meaningful for your workload. The collector validates
-  and copies the plan, then writes it before calling either implementation.
+- **Freeze the task.** Give each implementation a distinct version ID.
+  Update the evaluator ID when the reference or encoder changes. The
+  collector validates and copies the plan, then writes it before calling
+  either implementation.
 - **Time the same work.** Each synchronous, zero-argument function returns
   a tuple of the actual processed count and fully computed result. Finish
   lazy work inside the timed call. Use immutable inputs or reset state fairly.

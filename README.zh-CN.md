@@ -74,18 +74,29 @@ python3 -m deltatrial verify .trials/indexed
 
 ## 接入自己的 Python 函数
 
-准备独立参考答案和实验计划。两个受信任的本地函数分别返回实际处理的记录数和计算完成的结果。
-采集器只对函数调用计时，随后编码输出并生成摘要。用 `report` 或 `verify` 复核生成的两份文件。
+[完整示例](docs/collect.md)对比两种事件去重方法，要求保留首次出现的顺序。
+两个受信任的本地函数分别返回实际处理的记录数和计算完成的结果。
+按示例准备好函数、编码器和独立参考答案后，就可以生成计划并采集两批数据。
 
 ```python
-from deltatrial.collect import collect
+from deltatrial.collect import build_plan, collect
+
+plan = build_plan(
+    name="event-order", baseline="list-v1", candidate="dict-v1",
+    dataset_bytes=encode(events), reference_bytes=encode(expected),
+    records=len(events), evaluator="ordered-ids-v1",
+    timing="deduplicate-and-materialize", min_improvement_bps=2000,
+)
 
 collect(plan, baseline=scan, candidate=indexed, encode=encode, out="trial-1")
 ```
 
-[完整示例](docs/collect.md)演示如何验证事件去重后的顺序和处理数量。每次采集需要一个新目录。
+`build_plan` 自动计算输入、参考结果和运行环境的摘要。
+采集器只对函数调用计时，随后编码输出。用 `python3 -m deltatrial report trial-1` 复核正确性和耗时。
+
 如需先评审初测结果，可用 `initial_only=True`。初测判为 `ELIGIBLE` 后，
 通过 [`confirm_from`](docs/collect.md#confirm-a-saved-first-batch) 指定初测目录，只运行复验。
+复验前重新生成计划，这样才能发现 Python 版本等条件的变化。
 新目录会保留两批数据，原始文件保持不变。
 
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。

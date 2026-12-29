@@ -1,0 +1,83 @@
+"""Check v1 plan compatibility and confirmation across runtime changes."""
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from deltatrial.collect import build_plan, collect
+from deltatrial.decision import review
+
+
+class BuildPlanTests(unittest.TestCase):
+    def setUp(self):
+        self.inputs = {
+            "name": "sum", "baseline": "scan", "candidate": "index",
+            "dataset_bytes": b"\x00\xff", "reference_bytes": b"255", "records": 2,
+            "evaluator": "total-v1", "timing": "full-batch", "min_improvement_bps": 1500,
+        }
+        for field, value in (
+            ("system", "Linux"), ("release", "6.8"), ("machine", "x86_64"),
+            ("python_implementation", "CPython"), ("python_version", "3.11.1"),
+        ):
+            self.enterContext(patch(f"platform.{field}", return_value=value))
+
+    def test_exact_plan_uses_demo_runtime_format_and_only_digests_of_inputs(self):
+        runtime = b'["Linux","6.8","x86_64","CPython","3.11.1"]'
+        self.assertEqual(build_plan(**self.inputs), {
+            "schema_version": 1,
+            "name": "sum",
+            "baseline": "scan",
+            "candidate": "index",
+            "context": {
+                "dataset": sha256(b"\x00\xff").hexdigest(),
+                "environment": sha256(runtime).hexdigest(),
+                "evaluator": "total-v1",
+                "timing": "full-batch",
+                "warmup": 2,
+            },
+            "expected": {"records": 2, "output_sha256": sha256(b"255").hexdigest()},
+            "pairs": 4,
+            "min_improvement_bps": 1500,
+        })
+
+    def test_rejects_text_and_mutable_buffers(self):
+        for field in ("dataset_bytes", "reference_bytes"):
+            for value in ("text", bytearray(b"data")):
+                with self.subTest(field=field, value=value), self.assertRaises(TypeError):
+                    build_plan(**{**self.inputs, field: value})
+
+    def test_invalid_v1_fields_fail_during_construction(self):
+        for field, value in (
+            ("candidate", "scan"), ("timing", "two words"), ("records", 0),
+            ("min_improvement_bps", 10000), ("pairs", 3), ("warmup", True),
+        ):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                build_plan(**{**self.inputs, field: value})
+
+    def test_rebuilt_plan_blocks_confirmation_after_python_upgrade(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source, out = root / "initial", root / "confirmed"
+        plan = build_plan(**self.inputs, pairs=2, warmup=0)
+        self.assertEqual(plan["pairs"], 2)
+        self.assertEqual(plan["context"]["warmup"], 0)
+
+        def batch():
+            return 2, "255"
+
+        ticks = [0, 100, 100, 180, 180, 260, 260, 360]
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=ticks):
+            collect(plan, baseline=batch, candidate=batch, encode=str.encode,
+                    initial_only=True, out=source)
+        evidence = json.loads((source / "evidence.json").read_bytes())
+        self.assertEqual(review(plan, evidence)["decision"], "ELIGIBLE")
+
+        with patch("platform.python_version", return_value="3.11.2"):
+            rebuilt = build_plan(**self.inputs, pairs=2, warmup=0)
+        self.assertNotEqual(rebuilt["context"]["environment"], plan["context"]["environment"])
+        with self.assertRaisesRegex(ValueError, "same plan"):
+            collect(rebuilt, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                    confirm_from=source, out=out)
+        self.assertFalse(out.exists())
