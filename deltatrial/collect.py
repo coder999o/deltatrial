@@ -68,9 +68,8 @@ def build_plan(
     return plan
 
 
-def _measure(runs, version, context, function, encode):
-    # Record the attempt first. If the callback raises, the run stays incomplete.
-    run = {
+def _pending_run(version, context):
+    return {
         "id": uuid4().hex,
         "version": version,
         "context": context,
@@ -78,7 +77,9 @@ def _measure(runs, version, context, function, encode):
         "records": None,
         "output_sha256": None,
     }
-    runs.append(run)
+
+
+def _measure(run, function, encode):
     start = perf_counter_ns()
     result = function()
     elapsed = perf_counter_ns() - start
@@ -96,6 +97,22 @@ def _measure(runs, version, context, function, encode):
     if not isinstance(encoded, bytes):
         raise TypeError("encode must return bytes")
     run["output_sha256"] = sha256(encoded).hexdigest()
+
+
+def _collect_phase(runs, plan, baseline, candidate, encode):
+    pair = ((plan["baseline"], baseline), (plan["candidate"], candidate))
+    context = plan["context"]
+    for index in range(plan["pairs"]):
+        for version, function in (pair if index % 2 == 0 else reversed(pair)):
+            # Reserve the first slot before warmup. An empty confirmation
+            # would make an interrupted phase look like an initial-only trial.
+            run = _pending_run(version, context)
+            runs.append(run)
+            if len(runs) == 1:
+                for _ in range(context["warmup"]):
+                    baseline()
+                    candidate()
+            _measure(run, function, encode)
 
 
 def _eligible_evidence(plan, source):
@@ -166,17 +183,10 @@ def collect(
         json.dump(plan, stream, indent=2)
         stream.write("\n")
 
-    pair = ((plan["baseline"], baseline), (plan["candidate"], candidate))
-    context = plan["context"]
     with (directory / "evidence.json").open("x", encoding="utf-8") as stream:
         try:
             for phase in phases:
-                for _ in range(context["warmup"]):
-                    baseline()
-                    candidate()
-                for index in range(plan["pairs"]):
-                    for version, function in (pair if index % 2 == 0 else reversed(pair)):
-                        _measure(evidence[phase], version, context, function, encode)
+                _collect_phase(evidence[phase], plan, baseline, candidate, encode)
         finally:
             json.dump(evidence, stream, indent=2)
             stream.write("\n")

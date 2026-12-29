@@ -132,6 +132,41 @@ class ConfirmationTests(unittest.TestCase):
         self.assertEqual(previous.read_bytes(), b"keep")
         self.assertFalse((self.out / "plan.json").exists())
 
+    def test_failed_confirmation_warmup_cannot_be_reused_as_a_first_batch(self):
+        calls = []
+
+        def baseline():
+            calls.append("A")
+            return 50, "answer"
+
+        def candidate():
+            calls.append("B")
+            raise RuntimeError("private warmup error")
+
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=self.fail):
+            with self.assertRaisesRegex(RuntimeError, "private warmup error"):
+                self.confirm(baseline, candidate)
+        self.assertEqual(calls, ["A", "B"])
+        raw = (self.out / "evidence.json").read_bytes()
+        self.assertNotIn(b"private warmup error", raw)
+        saved = json.loads(raw)
+        self.assertEqual(saved["initial"], self.evidence["initial"])
+        result = review(self.plan, saved)
+        self.assertEqual(result["decision"], "INCONCLUSIVE")
+        self.assertEqual(result["confirmation"]["pairs"], [])
+        self.assertIsNone(result["confirmation"]["median_pct"])
+        pending, = saved["confirmation"]
+        self.assertEqual(pending["version"], self.plan["baseline"])
+        for field in ("elapsed_ns", "records", "output_sha256"):
+            self.assertIsNone(pending[field])
+
+        retry = self.out.with_name("retry")
+        with self.assertRaisesRegex(ValueError, "INCONCLUSIVE"):
+            collect(self.plan, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                    confirm_from=self.out, out=retry)
+        self.assertFalse(retry.exists())
+        self.assertEqual((self.out / "evidence.json").read_bytes(), raw)
+
     def test_failure_after_warmup_preserves_first_batch_and_failed_attempt(self):
         calls = 0
 

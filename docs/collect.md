@@ -159,11 +159,25 @@ appears. If conditions change, start a new comparison.
 - **Handle failure.** Use a new directory under a trusted existing parent.
   A collision fails before executing the workload. Callback errors abort
   collection and propagate without retry. The collector attempts to save
-  partial evidence including an incomplete timed run. Warmups have no timed
-  entry. Discard any acceptance claim from an interrupted collection. A hard
-  process stop or storage failure can leave missing or unreadable files.
+  partial evidence. A hard process stop or storage failure can leave missing
+  or unreadable files. Discard any acceptance claim from an interrupted run.
 
 Use only trusted local callbacks. They run with your process permissions,
 without a sandbox, timeout or rollback. Collection returns `None` and does
 not decide whether to adopt a change. Review the saved files with
 [`verify` or `report`](decision-rules.md#verify-and-report).
+
+## Interpret an interrupted warmup
+
+The collector reserves the first planned baseline entry before each
+phase's warmups. If either function raises during warmup, the elapsed
+time, count and digest in that entry remain null. Warmups contribute no
+measurements. The baseline ID identifies the planned call, so check the
+exception to see which function failed.
+
+After a passing initial batch, a failed confirmation warmup now yields
+**INCONCLUSIVE**. You cannot use that partial result as `confirm_from`.
+Older collectors could leave the confirmation list empty in this case.
+If you know collection failed, keep the failed attempt for diagnosis and
+start a new comparison after correcting the problem, even if an older
+report says **ELIGIBLE**.

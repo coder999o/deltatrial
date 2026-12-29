@@ -78,8 +78,11 @@ for confirmation. Leave confirmation empty for a first review.
 Run IDs must be unique across phases. Elapsed nanoseconds are positive.
 Record counts are nonnegative (positive for the reference). Both fit
 signed 64-bit integers. Use null for an unavailable elapsed time, count
-or digest. Preserve interrupted and failed observations. Never drop a slow
-pair or replace a failed run. See [decision rules](decision-rules.md).
+or digest. A first entry with all three values null can indicate an
+[interrupted warmup](collect.md#interpret-an-interrupted-warmup) or a failed
+first timed call. It provides no timing or correctness result. Preserve
+interrupted and failed observations. Never drop a slow pair or replace a
+failed run. See [decision rules](decision-rules.md).
 
 A matching fingerprint binds the evidence to the supplied plan. It cannot
 establish when the plan was written, authenticate the collector or prove

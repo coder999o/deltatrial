@@ -102,6 +102,41 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(existing.read_bytes(), b"previous trial")
         self.assertFalse((self.out / "evidence.json").exists())
 
+    def test_baseline_warmup_failure_leaves_the_current_phase_incomplete(self):
+        self.plan["context"]["warmup"] = 1
+        for phase, expected_calls in (("initial", 1), ("confirmation", 4)):
+            with self.subTest(phase=phase):
+                self.out = self.out.with_name(phase)
+                calls = 0
+
+                def baseline():
+                    nonlocal calls
+                    calls += 1
+                    if calls == expected_calls:
+                        raise KeyboardInterrupt
+                    return batch()
+
+                ticks = [] if phase == "initial" else [0, 100, 100, 180, 180, 260, 260, 360]
+                encoded = []
+
+                def encode(value):
+                    encoded.append(value)
+                    return value.encode()
+
+                with patch("deltatrial.collect.perf_counter_ns", side_effect=ticks) as clock:
+                    with self.assertRaises(KeyboardInterrupt):
+                        self.collect(baseline=baseline, encode=encode, initial_only=phase == "initial")
+                self.assertEqual(calls, expected_calls)
+                self.assertEqual(clock.call_count, len(ticks))
+                self.assertEqual(len(encoded), len(ticks) // 2)
+                evidence = self.load("evidence.json")
+                self.assertEqual(review(self.plan, evidence)["decision"], "INCONCLUSIVE")
+                self.assertEqual(len(evidence[phase]), 1)
+                if phase == "initial":
+                    self.assertEqual(evidence["confirmation"], [])
+                else:
+                    self.assertEqual(len(evidence["initial"]), 4)
+
     def test_raised_exception_aborts_confirmation_without_retries(self):
         attempts = 0
 

@@ -12,3 +12,4 @@
 - Save both demo trials with `demo --out DIR` and review saved directories with `report DIR` or `verify DIR`.
 - Build a validated v1 plan from input and reference bytes with `deltatrial.collect.build_plan`, including a runtime fingerprint.
 - Reject empty confirmation paths so a missing directory name cannot select an unrelated trial in the working directory.
+- Keep failed confirmation warmups from making partial evidence look eligible for another confirmation.
