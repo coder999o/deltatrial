@@ -116,6 +116,9 @@ For expensive workloads,
 [set a call limit](docs/collect.md#limit-workload-calls) to check that
 both implementations and their warmups fit your budget before they run.
 
+For large input files, [build the plan in chunks](docs/collect.md#read-a-large-input-in-chunks)
+without loading the entire file into memory.
+
 If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
 directly and review it without running the workload again.
 

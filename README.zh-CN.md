@@ -97,6 +97,9 @@ python3 -m deltatrial report .trials/events
 如果单次执行成本较高，可以[限制调用次数](docs/collect.md#limit-workload-calls)。
 采集前会把两种实现的预热和正式测量都计入预算。
 
+输入文件较大时，可以[分块读取文件来生成实验计划](docs/collect.md#read-a-large-input-in-chunks)，
+无需把整个文件读入内存。
+
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 
 ## 让 Codex 评审结果

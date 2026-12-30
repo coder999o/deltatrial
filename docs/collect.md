@@ -82,8 +82,9 @@ collect(plan, baseline=events.scan, candidate=events.indexed,
 
 `build_plan` creates a [v1 plan](experiment-format.md) in memory. It hashes
 the input snapshot and the independent reference output with SHA-256.
-Pass both as bytes. Use the same encoder for the reference and measured
-outputs. Keep your own copy of the input so you can repeat the comparison.
+Pass the input as bytes or [read it in chunks](#read-a-large-input-in-chunks).
+Use the same encoder for the reference and measured outputs. Keep your
+own copy of the input so you can repeat the comparison.
 The plan contains the digests, declared identifiers and settings.
 
 Choose the threshold before measuring. Here `2000` basis points means
@@ -96,9 +97,38 @@ or `reference_bytes` raise `TypeError`.
 The environment digest covers the operating system, release, architecture,
 Python implementation and Python version. It cannot distinguish identical
 runtimes on different machines or detect changes in load, dependencies or
-build flags. Check these separately. For a dataset too large to encode in
-memory or a custom environment ID, pass a [v1 dictionary](experiment-format.md)
-directly to `collect`.
+build flags. Check these separately. For a custom environment ID, pass a
+[v1 dictionary](experiment-format.md) directly to `collect`.
+
+## Read a large input in chunks
+
+If the input snapshot is too large to load at once, use `dataset_chunks`
+in place of `dataset_bytes`. This helper takes a local file and the other
+`build_plan` arguments from your benchmark.
+
+```python
+from deltatrial.collect import build_plan
+
+def plan_for_file(path, **settings):
+    with open(path, "rb") as stream:
+        chunks = iter(lambda: stream.read(1024 * 1024), b"")
+        return build_plan(dataset_chunks=chunks, **settings)
+```
+
+The helper reads up to 1 MiB at a time before measurement. The plan
+contains the digest of the concatenated bytes. Changing chunk sizes leaves
+it unchanged. Include any delimiters in the data. DeltaTrial adds none.
+Use the same fixed snapshot for both implementations and rebuild the plan
+from a fresh stream before confirmation. Reading the snapshot for the plan
+does not pass its contents to your functions.
+
+Supply exactly one input. The collector consumes a finite iterable of
+`bytes` once. It ignores empty chunks among data and raises `ValueError`
+if the entire stream is empty or exhausted. For an intentionally empty
+snapshot, use `dataset_bytes=b""`. Passing both inputs, neither input or
+a non-byte chunk raises `TypeError`. Read errors propagate without a
+partial plan or retry. The caller owns the stream and closes it.
+The reference and each encoded output still need to fit in memory.
 
 ## Check the source before confirmation
 

@@ -20,3 +20,4 @@
 - Reject iterator outputs from measured Python calls so work deferred to the encoder cannot earn a speedup.
 - Show the exact gap in nanoseconds for missed speed targets in Markdown reports.
 - Pass `source_bytes` to `build_plan` to track a source snapshot. The event example now requires the same script bytes for confirmation.
+- Build a plan from large inputs with `dataset_chunks`. Identical bytes produce the same plan regardless of chunk size.

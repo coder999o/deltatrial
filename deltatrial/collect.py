@@ -1,6 +1,6 @@
 """Collect v1 evidence from two trusted synchronous Python functions."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -21,26 +21,33 @@ def build_plan(
     name: str,
     baseline: str,
     candidate: str,
-    dataset_bytes: bytes,
     reference_bytes: bytes,
     records: int,
     evaluator: str,
     timing: str,
     min_improvement_bps: int,
+    dataset_bytes: bytes | None = None,
+    dataset_chunks: Iterable[bytes] | None = None,
     pairs: int = 4,
     warmup: int = 2,
     source_bytes: bytes | None = None,
 ) -> dict:
     """Build a validated v1 plan without running a benchmark or writing files.
 
-    Encode the fixed input and the independent expected output before calling.
+    Supply either dataset_bytes or a finite dataset_chunks iterable of bytes.
+    Chunks are hashed in order with no separators and must contain data.
+    Pass the independent expected output as reference_bytes.
     Use the same output encoder for collect(). Rebuild before confirmation
     to compare the current input, reference and runtime with the saved plan.
     To track one source snapshot, pass its nonempty bytes on both calls.
     Its digest is appended to the baseline, candidate and evaluator IDs.
     """
-    if not isinstance(dataset_bytes, bytes):
+    if (dataset_bytes is None) == (dataset_chunks is None):
+        raise TypeError("supply exactly one of dataset_bytes or dataset_chunks")
+    if dataset_bytes is not None and not isinstance(dataset_bytes, bytes):
         raise TypeError("dataset_bytes must be bytes")
+    if isinstance(dataset_chunks, (str, bytes, bytearray, memoryview)):
+        raise TypeError("dataset_chunks must be an iterable of byte chunks")
     if not isinstance(reference_bytes, bytes):
         raise TypeError("reference_bytes must be bytes")
     if source_bytes is not None:
@@ -64,13 +71,14 @@ def build_plan(
         platform.python_implementation(), platform.python_version(),
     ]
     runtime_bytes = json.dumps(runtime, separators=(",", ":")).encode("ascii")
+    dataset = sha256(dataset_bytes if dataset_bytes is not None else b"")
     plan = {
         "schema_version": 1,
         "name": name,
         "baseline": baseline,
         "candidate": candidate,
         "context": {
-            "dataset": sha256(dataset_bytes).hexdigest(),
+            "dataset": dataset.hexdigest(),
             "environment": sha256(runtime_bytes).hexdigest(),
             "evaluator": evaluator,
             "timing": timing,
@@ -83,7 +91,19 @@ def build_plan(
         "pairs": pairs,
         "min_improvement_bps": min_improvement_bps,
     }
+    # Validate the plan settings before consuming a one-shot input.
     validate_plan(plan)
+    if dataset_chunks is not None:
+        has_data = False
+        for chunk in dataset_chunks:
+            if not isinstance(chunk, bytes):
+                raise TypeError("each dataset chunk must be bytes")
+            dataset.update(chunk)
+            if chunk:
+                has_data = True
+        if not has_data:
+            raise ValueError("dataset_chunks yielded no data")
+        plan["context"]["dataset"] = dataset.hexdigest()
     return plan
 
 

@@ -70,6 +70,54 @@ class BuildPlanTests(unittest.TestCase):
                 with self.subTest(field=field, label=label), self.assertRaises(ValueError):
                     build_plan(**{**self.inputs, field: label}, source_bytes=b"code")
 
+    def test_chunk_boundaries_do_not_change_plan_identity(self):
+        data = b"\x00\xff\na,b\r\n"
+        options = {**self.inputs, "source_bytes": b"reader"}
+        del options["dataset_bytes"]
+        expected = build_plan(**options, dataset_bytes=data)
+        for split in range(len(data) + 1):
+            with self.subTest(split=split):
+                chunks = iter([data[:split], b"", data[split:]])
+                self.assertEqual(build_plan(**options, dataset_chunks=chunks), expected)
+                with self.assertRaises(ValueError):
+                    build_plan(**options, dataset_chunks=chunks)
+        self.assertEqual(build_plan(**options, dataset_bytes=b"")["context"]["dataset"],
+                         sha256(b"").hexdigest())
+
+    def test_chunk_source_errors_stop_before_returning_a_plan(self):
+        options = self.inputs.copy()
+        del options["dataset_bytes"]
+        with self.assertRaises(TypeError):
+            build_plan(**options)
+        chunks = iter([b"untouched"])
+        with self.assertRaises(TypeError):
+            build_plan(**options, dataset_bytes=b"", dataset_chunks=chunks)
+        with self.assertRaises(ValueError):
+            build_plan(**options, pairs=3, dataset_chunks=chunks)
+        self.assertEqual(next(chunks), b"untouched")
+        for invalid in (b"", "", bytearray(), memoryview(b""), 1):
+            with self.subTest(invalid=invalid), self.assertRaises(TypeError):
+                build_plan(**options, dataset_chunks=invalid)
+        for empty in ([], [b"", b""]):
+            with self.subTest(empty=empty), self.assertRaises(ValueError):
+                build_plan(**options, dataset_chunks=empty)
+
+    def test_chunk_read_failure_does_not_hash_a_partial_dataset(self):
+        options = self.inputs.copy()
+        del options["dataset_bytes"]
+
+        def interrupted():
+            yield b"partial"
+            raise OSError("read failed")
+
+        with self.assertRaisesRegex(OSError, "read failed"):
+            build_plan(**options, dataset_chunks=interrupted())
+        for invalid in ("text", bytearray(), memoryview(b"data"), None):
+            chunks = iter([b"first", invalid, b"last"])
+            with self.subTest(invalid=invalid), self.assertRaises(TypeError):
+                build_plan(**options, dataset_chunks=chunks)
+            self.assertEqual(next(chunks), b"last")
+
     def test_rejects_text_and_mutable_buffers(self):
         for field in ("dataset_bytes", "reference_bytes"):
             for value in ("text", bytearray(b"data")):
@@ -83,6 +131,31 @@ class BuildPlanTests(unittest.TestCase):
         ):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 build_plan(**{**self.inputs, field: value})
+
+    def test_chunked_confirmation_requires_the_same_dataset_bytes(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        first, out = root / "first", root / "combined"
+        options = {**self.inputs, "pairs": 2, "warmup": 0}
+        plan = build_plan(**options)
+        del options["dataset_bytes"]
+
+        def batch():
+            return 2, "255"
+
+        ticks = [0, 100, 100, 180, 180, 260, 260, 360]
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=ticks * 2):
+            collect(plan, baseline=batch, candidate=batch, encode=str.encode,
+                    initial_only=True, out=first)
+            changed = build_plan(**options, dataset_chunks=[b"\xff", b"\x00"])
+            with self.assertRaisesRegex(ValueError, "same plan"):
+                collect(changed, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                        confirm_from=first, out=out)
+            self.assertFalse(out.exists())
+            matching = build_plan(**options, dataset_chunks=[b"\x00", b"\xff"])
+            collect(matching, baseline=batch, candidate=batch, encode=str.encode,
+                    confirm_from=first, out=out)
+        evidence = json.loads((out / "evidence.json").read_bytes())
+        self.assertEqual(review(plan, evidence)["decision"], "VERIFIED")
 
     def test_rebuilt_plan_blocks_confirmation_after_python_upgrade(self):
         root = Path(self.enterContext(tempfile.TemporaryDirectory()))
