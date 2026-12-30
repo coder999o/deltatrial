@@ -19,3 +19,4 @@
 - Reject repeated options that take a value so a second argument cannot silently replace the evidence, candidate or output directory.
 - Reject iterator outputs from measured Python calls so work deferred to the encoder cannot earn a speedup.
 - Show the exact gap in nanoseconds for missed speed targets in Markdown reports.
+- Pass `source_bytes` to `build_plan` to track a source snapshot. The event example now requires the same script bytes for confirmation.

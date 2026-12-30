@@ -61,17 +61,21 @@ collect both phases in `trial-1`. When adapting the example, replace the
 functions, encoder, input and reference together.
 
 ```python
-from compare_events import EVENTS, EXPECTED, encode, indexed, scan
+from pathlib import Path
+
+import compare_events as events
 from deltatrial.collect import build_plan, collect
 
 plan = build_plan(
     name="event-order", baseline="list-v1", candidate="dict-v1",
-    dataset_bytes=encode(EVENTS), reference_bytes=encode(EXPECTED),
-    records=len(EVENTS), evaluator="ordered-ids-v1",
+    source_bytes=Path(events.__file__).read_bytes(),
+    dataset_bytes=events.encode(events.EVENTS),
+    reference_bytes=events.encode(events.EXPECTED),
+    records=len(events.EVENTS), evaluator="ordered-ids-v1",
     timing="deduplicate-and-materialize", min_improvement_bps=2000,
 )
-collect(plan, baseline=scan, candidate=indexed, encode=encode,
-        out="trial-1", max_calls=24)
+collect(plan, baseline=events.scan, candidate=events.indexed,
+        encode=events.encode, out="trial-1", max_calls=24)
 ```
 
 ## What the plan records
@@ -95,6 +99,31 @@ runtimes on different machines or detect changes in load, dependencies or
 build flags. Check these separately. For a dataset too large to encode in
 memory or a custom environment ID, pass a [v1 dictionary](experiment-format.md)
 directly to `collect`.
+
+## Check the source before confirmation
+
+Two implementations can produce identical answers but take different
+amounts of time. If you edit the candidate between batches while keeping
+the same version label, a check of the outputs alone will miss the change.
+
+Pass the current source file as `source_bytes` to `build_plan` before each
+batch. The event example reads `compare_events.py`, which contains both
+implementations and the evaluator. The plan appends a hyphen and the
+snapshot's SHA-256 digest to each of the three IDs. It stores no source
+text or file path. Use labels of 1–63 characters to fit the v1 ID limit.
+An empty snapshot raises `ValueError`. Non-byte snapshots raise `TypeError`.
+Omit the argument or use `None` to keep the IDs you supply.
+
+Any byte change, including a comment or line ending, changes the plan.
+Confirmation then stops before running either function or creating output.
+Keep a trusted copy of the original script. You can still review older
+trials. To confirm one, use the original trusted collector and matching
+plan. For revised code, start a new trial.
+
+The digest identifies only the supplied bytes. It cannot establish which
+code ran or cover dependencies outside the snapshot. For a workload spread
+across modules, use distinct revision IDs for the components and check
+their sources separately.
 
 ## Limit workload calls
 
@@ -141,7 +170,8 @@ python3 -m deltatrial report .trials/first
 
 Only for **ELIGIBLE**, run the same script with `--confirm-from`. Check
 the runtime, input, reference and timing conditions again. The example
-rebuilds the plan, so switching Python versions causes a plan mismatch.
+rebuilds the plan, so changing the script or switching Python versions
+causes a plan mismatch.
 Loading the old plan unchanged in your own script would skip that check.
 
 ```sh

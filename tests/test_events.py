@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from deltatrial.decision import review
+from examples import compare_events
 
 
 def digest(ids):
@@ -20,9 +21,10 @@ class EventTests(unittest.TestCase):
     def setUp(self):
         self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
 
-    def invoke(self, *args, status=0):
+    def invoke(self, *args, status=0, script=None):
+        command = [script] if script else ["-m", "examples.compare_events"]
         result = subprocess.run(
-            [sys.executable, "-m", "examples.compare_events", *args],
+            [sys.executable, *command, *args],
             cwd=self.root, env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1])},
             capture_output=True, text=True, timeout=30,
         )
@@ -65,6 +67,15 @@ class EventTests(unittest.TestCase):
         before = {p.name: p.read_bytes() for p in source.iterdir()}
         self.invoke("--confirm-from", source, "--out", out, "--reverse", status=2)
         self.assertFalse(out.exists())
+        script = Path(compare_events.__file__)
+        original = script.read_bytes()
+        copy = self.root / "compare_events.py"
+        copy.write_bytes(original + b"\n# local edit\n")
+        changed = self.invoke("--confirm-from", source, "--out", out, status=2, script=copy)
+        self.assertIn("same plan", changed.stderr)
+        self.assertFalse(out.exists())
+        copy.write_bytes(original)
+        self.invoke("--confirm-from", source, "--out", "copied", script=copy)
         self.invoke("--confirm-from", source, "--out", out)
         combined = json.loads((out / "evidence.json").read_bytes())
         self.assertEqual(combined["initial"], first["initial"])

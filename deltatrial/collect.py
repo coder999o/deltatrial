@@ -29,17 +29,36 @@ def build_plan(
     min_improvement_bps: int,
     pairs: int = 4,
     warmup: int = 2,
+    source_bytes: bytes | None = None,
 ) -> dict:
     """Build a validated v1 plan without running a benchmark or writing files.
 
     Encode the fixed input and the independent expected output before calling.
     Use the same output encoder for collect(). Rebuild before confirmation
     to compare the current input, reference and runtime with the saved plan.
+    To track one source snapshot, pass its nonempty bytes on both calls.
+    Its digest is appended to the baseline, candidate and evaluator IDs.
     """
     if not isinstance(dataset_bytes, bytes):
         raise TypeError("dataset_bytes must be bytes")
     if not isinstance(reference_bytes, bytes):
         raise TypeError("reference_bytes must be bytes")
+    if source_bytes is not None:
+        if not isinstance(source_bytes, bytes):
+            raise TypeError("source_bytes must be bytes")
+        if not source_bytes:
+            raise ValueError("source_bytes cannot be empty")
+        # Reserve 65 characters of each v1 ID for a hyphen and the full digest.
+        for label in (baseline, candidate, evaluator):
+            if not isinstance(label, str) or len(label) > 63:
+                raise ValueError(
+                    "source_bytes requires baseline, candidate and evaluator IDs of at most 63 characters"
+                )
+        suffix = "-" + sha256(source_bytes).hexdigest()
+        baseline += suffix
+        candidate += suffix
+        evaluator += suffix
+
     runtime = [
         platform.system(), platform.release(), platform.machine(),
         platform.python_implementation(), platform.python_version(),

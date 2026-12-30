@@ -1,6 +1,5 @@
 """Collect paired observations on a synthetic ledger using only local resources."""
 
-from hashlib import sha256
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -19,15 +18,15 @@ def encode_balances(balances):
 
 
 def make_plan(rows, candidate):
-    revision = sha256(Path(ledger.__file__).read_bytes()).hexdigest()
     return build_plan(
         name="balances",
-        baseline=f"scan-{revision}",
-        candidate=f"{candidate}-{revision}",
+        baseline="scan",
+        candidate=candidate,
+        source_bytes=Path(ledger.__file__).read_bytes(),
         dataset_bytes=json.dumps(rows, separators=(",", ":")).encode("ascii"),
         reference_bytes=encode_balances(ledger.reference(rows)),
         records=len(rows),
-        evaluator=f"reference-{revision}",
+        evaluator="reference",
         timing="aggregation-only",
         min_improvement_bps=2000,
         pairs=4,

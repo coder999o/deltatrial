@@ -109,7 +109,10 @@ To adapt it, replace the input, independent answer, encoder and two
 functions. Each function returns the number of events processed and the
 completed output. The [collector guide](docs/collect.md) shows how to
 locate the first wrong ID and [confirm a saved batch](docs/collect.md#confirm-a-saved-first-batch)
-without editing the script between runs. For expensive workloads,
+without editing the script between runs. The example checks the
+[script contents](docs/collect.md#check-the-source-before-confirmation)
+before confirmation so a local edit cannot mix two revisions in one trial.
+For expensive workloads,
 [set a call limit](docs/collect.md#limit-workload-calls) to check that
 both implementations and their warmups fit your budget before they run.
 

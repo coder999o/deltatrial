@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from pathlib import Path
 
 from deltatrial.arguments import StoreOnce
 from deltatrial.collect import build_plan, collect
@@ -77,7 +78,12 @@ def main():
 
     if not args.out:
         parser.error("output directory cannot be empty")
+    try:
+        source = Path(__file__).read_bytes()
+    except OSError:
+        parser.error("cannot read the event collector source")
     plan = build_plan(
+        source_bytes=source,
         name="event-order", baseline="list-v1",
         candidate="reverse-v1" if args.reverse else "dict-v1",
         dataset_bytes=encode(EVENTS), reference_bytes=encode(EXPECTED),

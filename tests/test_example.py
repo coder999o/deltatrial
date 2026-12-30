@@ -1,5 +1,6 @@
 """Exercise the offline example without relying on a particular machine speed."""
 
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -51,6 +52,9 @@ class CollectorTests(unittest.TestCase):
         plan = json.loads((self.out / "plan.json").read_text(encoding="utf-8"))
         evidence = json.loads((self.out / "evidence.json").read_text(encoding="utf-8"))
         a, b = plan["baseline"], plan["candidate"]
+        revision = sha256(Path(ledger.__file__).read_bytes()).hexdigest()
+        self.assertEqual((a, b, plan["context"]["evaluator"]),
+                         (f"scan-{revision}", f"indexed-{revision}", f"reference-{revision}"))
         # Compute the verdict from raw integer times, without assuming a fast host.
         batches = []
         for phase in ("initial", "confirmation"):

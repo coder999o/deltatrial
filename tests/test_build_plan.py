@@ -43,6 +43,33 @@ class BuildPlanTests(unittest.TestCase):
             "min_improvement_bps": 1500,
         })
 
+    def test_source_snapshot_binds_all_three_ids_without_storing_the_source(self):
+        source = b"private source snapshot"
+        suffix = "-" + sha256(source).hexdigest()
+        expected = build_plan(**self.inputs)
+        self.assertEqual(build_plan(**self.inputs, source_bytes=None), expected)
+        expected["baseline"] += suffix
+        expected["candidate"] += suffix
+        expected["context"]["evaluator"] += suffix
+        plan = build_plan(**self.inputs, source_bytes=source)
+        self.assertEqual(plan, expected)
+        self.assertNotIn(source.decode(), json.dumps(plan))
+
+    def test_source_snapshot_and_label_boundaries(self):
+        for source in ("code", bytearray(b"code"), memoryview(b"code")):
+            with self.subTest(source=source), self.assertRaises(TypeError):
+                build_plan(**self.inputs, source_bytes=source)
+        with self.assertRaises(ValueError):
+            build_plan(**self.inputs, source_bytes=b"")
+        for field in ("baseline", "candidate", "evaluator"):
+            with self.subTest(field=field):
+                plan = build_plan(**{**self.inputs, field: "x" * 63}, source_bytes=b"code")
+                owner = plan["context"] if field == "evaluator" else plan
+                self.assertEqual(len(owner[field]), 128)
+            for label in ("x" * 64, "", "bad label", 1):
+                with self.subTest(field=field, label=label), self.assertRaises(ValueError):
+                    build_plan(**{**self.inputs, field: label}, source_bytes=b"code")
+
     def test_rejects_text_and_mutable_buffers(self):
         for field in ("dataset_bytes", "reference_bytes"):
             for value in ("text", bytearray(b"data")):
