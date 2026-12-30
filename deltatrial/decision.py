@@ -30,6 +30,11 @@ def _check_outputs(plan, phase, runs, failures, missing):
     return correct
 
 
+def candidate_limit_ns(baseline_ns: int, min_improvement_bps: int) -> int:
+    """Largest whole number of nanoseconds that meets the requested reduction."""
+    return baseline_ns * (10000 - min_improvement_bps) // 10000
+
+
 def _summarize(plan, runs, correct):
     pairs = []
     reductions = []
@@ -40,9 +45,8 @@ def _summarize(plan, runs, correct):
         base, candidate = a["elapsed_ns"], b["elapsed_ns"]
         met = reduction = None
         if base is not None and candidate is not None:
-            delta = base - candidate
-            met = delta * 10000 >= base * plan["min_improvement_bps"]
-            reduction = delta * 100 / base
+            met = candidate <= candidate_limit_ns(base, plan["min_improvement_bps"])
+            reduction = (base - candidate) * 100 / base
             reductions.append(reduction)
         pairs.append({
             "pair": i // 2 + 1, "order": "AB" if i % 4 == 0 else "BA",

@@ -47,7 +47,8 @@ python3 -m deltatrial report .trials/indexed
 ```
 
 每一行对应一对测量。示例要求初测和复验的每一对都至少节省 20% 耗时。
-运行时长取决于本机环境。
+运行时长取决于本机环境。如果四舍五入后的百分比看起来刚好达标，实际却没通过，
+报告会显示[还差多少纳秒](docs/decision-rules.md#read-a-rounded-percentage)。
 
 | 判定 | 含义 |
 | --- | --- |

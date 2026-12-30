@@ -18,3 +18,4 @@
 - Set `max_calls` in Python or `--max-calls` in either example collector to refuse a schedule over budget before running it.
 - Reject repeated options that take a value so a second argument cannot silently replace the evidence, candidate or output directory.
 - Reject iterator outputs from measured Python calls so work deferred to the encoder cannot earn a speedup.
+- Show the exact gap in nanoseconds for missed speed targets in Markdown reports.

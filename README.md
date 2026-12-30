@@ -58,7 +58,9 @@ python3 -m deltatrial report .trials/indexed
 
 Read each row as a pair of timings. The example requires at least 20% less
 time in every pair across both batches. Timings depend on your machine.
-A fast median alone cannot earn **VERIFIED**.
+A fast median alone cannot earn **VERIFIED**. If a percentage rounds to
+the target but the pair misses it, the report shows
+[the gap in nanoseconds](docs/decision-rules.md#read-a-rounded-percentage).
 
 | Evidence | Decision |
 | --- | --- |

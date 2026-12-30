@@ -105,6 +105,32 @@ class CommandTests(unittest.TestCase):
             run["elapsed_ns"] = 5 * 10**18 if run["version"] == "A" else 4 * 10**18 + 1
         evidence["confirmation"] = []
         self.check_decision(plan, evidence, "BELOW_THRESHOLD")
+        md = self.invoke(plan, evidence, "report")
+        self.assertEqual(md.returncode, 1)
+        self.assertEqual(md.stdout.count("| 20.00% | Pass | Missed by 1 ns |"), 2)
+
+    def test_report_shows_whole_nanoseconds_over_the_limit_in_each_order(self):
+        plan, evidence = experiment()
+        # At 20%, 101 ns allows up to 80.8 ns. The last passing integer is 80.
+        for run, elapsed in zip(evidence["confirmation"], (101, 80, 87, 101), strict=True):
+            run["elapsed_ns"] = elapsed
+
+        self.check_decision(plan, evidence, "INCONCLUSIVE")
+        md = self.invoke(plan, evidence, "report")
+        self.assertEqual(md.returncode, 1)
+        self.assertIn("| 1 | AB | 101 | 80 | 20.79% | Pass | Met |", md.stdout)
+        self.assertIn("| 2 | BA | 101 | 87 | 13.86% | Pass | Missed by 7 ns |", md.stdout)
+        self.assertEqual(md.stdout, self.invoke(plan, evidence, "verify", "--format", "markdown").stdout)
+
+    def test_report_distinguishes_impossible_target_from_missing_time(self):
+        plan, evidence = experiment()
+        evidence["initial"][0]["elapsed_ns"] = 1
+        evidence["initial"][1]["elapsed_ns"] = 1
+        evidence["initial"][2]["elapsed_ns"] = None
+        md = self.invoke(plan, evidence, "report", encoding="ascii")
+        self.assertEqual(md.returncode, 1)
+        self.assertIn("| 0.00% | Pass | Missed (limit below 1 ns) |", md.stdout)
+        self.assertIn("| 2 | BA | 100 | N/A | N/A | Pass | Unknown |", md.stdout)
 
     def test_pair_statistics_respect_order_and_do_not_pool_phases(self):
         plan, evidence = experiment()

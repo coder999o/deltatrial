@@ -11,6 +11,17 @@ A change from 100 to 80 ns meets a 20% threshold exactly. A change to 81 ns
 misses it. The displayed median and range describe paired percentage reductions
 within each batch. They do not determine the decision.
 
+## Read a rounded percentage
+
+For a 20% target and a 1,000,000 ns baseline, the candidate must finish
+in at most 800,000 ns. At 800,001 ns the reduction rounds to 20.00%. The Markdown
+report shows **Missed by 1 ns** in the speed column.
+
+The gap is the candidate time minus the largest passing whole number of
+nanoseconds. For a 101 ns baseline, 80.8 ns rounds down to a limit of
+80 ns. If the limit is below 1 ns, no positive measurement can pass.
+Time a larger batch under a new plan. Missing times show **Unknown**.
+
 ## Precedence
 
 Apply the first matching rule after validating both files.

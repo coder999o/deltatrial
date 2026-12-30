@@ -1,8 +1,21 @@
 """Render the same decision used by the JSON interface."""
 
+from .decision import candidate_limit_ns
+
 
 def _pct(value):
     return "—" if value is None else f"{value:.2f}%"
+
+
+def _speed_target(pair, min_improvement_bps):
+    if pair["threshold_met"] is None:
+        return "Unknown"
+    if pair["threshold_met"]:
+        return "Met"
+    limit = candidate_limit_ns(pair["baseline_ns"], min_improvement_bps)
+    if limit == 0:
+        return "Missed (limit below 1 ns)"
+    return f"Missed by {pair['candidate_ns'] - limit} ns"
 
 
 def markdown(result: dict) -> str:
@@ -26,7 +39,7 @@ def markdown(result: dict) -> str:
         ])
         for pair in data["pairs"]:
             correctness = {True: "Pass", False: "Fail", None: "Unknown"}[pair["correct"]]
-            status = {True: "Met", False: "Missed", None: "Unknown"}[pair["threshold_met"]]
+            status = _speed_target(pair, result["min_improvement_bps"])
             lines.append(
                 f"| {pair['pair']} | {pair['order']} | {pair['baseline_ns'] or '—'} "
                 f"| {pair['candidate_ns'] or '—'} | {_pct(pair['reduction_pct'])} | {correctness} | {status} |"
