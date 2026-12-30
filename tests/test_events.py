@@ -73,6 +73,8 @@ class EventTests(unittest.TestCase):
         copy.write_bytes(original + b"\n# local edit\n")
         changed = self.invoke("--confirm-from", source, "--out", out, status=2, script=copy)
         self.assertIn("same plan", changed.stderr)
+        self.assertIn("baseline, candidate, context.evaluator", changed.stderr)
+        self.assertNotIn(sha256(original).hexdigest(), changed.stderr)
         self.assertFalse(out.exists())
         copy.write_bytes(original)
         self.invoke("--confirm-from", source, "--out", "copied", script=copy)

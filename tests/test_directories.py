@@ -31,6 +31,7 @@ class DirectoryTests(unittest.TestCase):
         self.assertTrue(result.stderr)
         self.assertNotIn("Traceback", result.stderr)
         self.assertNotIn(self.out.name, result.stderr)
+        return result.stderr
 
     def test_saved_demo_replays_matching_decisions_without_overwrite(self):
         summary = self.invoke("demo", "--out", self.out)
@@ -122,8 +123,25 @@ class DirectoryTests(unittest.TestCase):
                 plain = self.invoke("verify", self.out)
                 self.assertEqual(plain.returncode, 0, plain.stderr)
                 for action in ("verify", "report"):
-                    self.invalid(action, self.out, "--initial", ".")
+                    diagnostic = self.invalid(action, self.out, "--initial", ".")
+                    self.assertIn(f"run 2, mismatch in {field}", diagnostic)
+                    self.assertNotIn(str(value), diagnostic)
                 self.assertEqual(self.snapshot(), before)
+
+    def test_initial_comparison_locates_the_first_changed_run_or_a_short_batch(self):
+        plan, evidence = experiment()
+        self.write_trial(self.root, plan, dict(evidence, confirmation=[]))
+        evidence["initial"][0].update(id="private-id", elapsed_ns=1234567)
+        evidence["initial"][2]["records"] = 42
+        self.write_trial(self.out, plan, evidence)
+        diagnostic = self.invalid("report", self.out, "--initial", ".")
+        self.assertIn("run 1, mismatch in elapsed_ns, id", diagnostic)
+        for value in ("private-id", "1234567", "initial-0", "records"):
+            self.assertNotIn(value, diagnostic)
+
+        self.write_trial(self.out, plan, dict(evidence, initial=evidence["initial"][:2]))
+        diagnostic = self.invalid("verify", self.out, "--initial", ".")
+        self.assertIn("expected 4 runs, found 2", diagnostic)
 
     def test_initial_requires_valid_eligible_evidence_and_same_plan(self):
         plan, evidence = experiment()

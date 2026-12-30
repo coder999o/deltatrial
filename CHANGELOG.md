@@ -23,3 +23,4 @@
 - Build a plan from large inputs with `dataset_chunks`. Identical bytes produce the same plan regardless of chunk size.
 - Reject async iterators, awaitables and futures returned as measured outputs so the encoder cannot finish the work outside the timer.
 - Guide Codex reviewers to compare combined trials with the original first batch when available.
+- Identify changed plan fields and the first differing initial run when checking a saved batch.

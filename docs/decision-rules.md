@@ -119,6 +119,13 @@ in order, including IDs, context, times, counts and output digests.
 Whitespace and JSON object key order do not matter.
 
 A mismatch or invalid original exits 2 with a diagnostic and no report.
+For different valid plans, the diagnostic names the changed fields.
+For the same plan, it reports unequal initial run counts or identifies
+the first changed run and its fields. For example,
+`run 2, mismatch in elapsed_ns` points to the second entry in the
+`initial` list. Compare it with the retained copy before relying on
+the result.
+
 A match adds a note to the reasons and preserves the normal decision.
 Missing confirmation still cannot earn **VERIFIED**. Without `--initial`,
 the review checks only the supplied trial. Matching two copies cannot

@@ -117,6 +117,23 @@ class ConfirmationTests(unittest.TestCase):
                     self.confirm(self.fail, self.fail)
                 self.assertFalse(self.out.exists())
 
+    def test_plan_mismatch_names_changed_fields_without_exposing_values(self):
+        plan = deepcopy(self.plan)
+        plan["candidate"] = "private-build"
+        plan["expected"]["output_sha256"] = "f" * 64
+        plan["context"].update(environment="private-host", dataset="private-input")
+        before = self.snapshot()
+        with self.assertRaises(ValueError) as caught:
+            collect(plan, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                    confirm_from=self.source, out=self.out)
+        message = str(caught.exception)
+        self.assertIn("candidate, context.dataset, context.environment, expected.output_sha256", message)
+        for value in ("private-build", "private-host", "private-input", "f" * 64,
+                      self.plan["expected"]["output_sha256"], "context.timing"):
+            self.assertNotIn(value, message)
+        self.assertFalse(self.out.exists())
+        self.assertEqual(self.snapshot(), before)
+
     def test_empty_source_does_not_confirm_the_current_directory(self):
         before = self.snapshot()
         with chdir(self.source), self.assertRaisesRegex(ValueError, "confirmation source cannot be empty"):

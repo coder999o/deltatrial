@@ -215,6 +215,13 @@ Here `--confirm-from` tells the collector which batch to extend.
 the reviewer which saved copy to compare against. For an independent
 review, use the copy you kept before confirmation.
 
+A plan mismatch lists the fields that changed. For `context.environment`,
+check the runtime. For `context.dataset`, compare the input snapshots.
+If `baseline`, `candidate` and `context.evaluator` changed together in
+the event example, check the [script bytes](#check-the-source-before-confirmation).
+Use the original conditions for confirmation or start a new comparison.
+Keep the saved files intact.
+
 In Python, pass `initial_only=True` for the first batch and
 `confirm_from=".trials/first"` for the second call to `collect`.
 The collector checks the saved plan against the supplied plan and recomputes
