@@ -275,10 +275,21 @@ produce the right digest while the recorded time covers only setup.
 Return `(count, list(map(transform, rows)))` so the timed function finishes
 the work. Apply the same timing boundary to both implementations.
 
+The same timing error occurs when a function submits work to a thread
+pool and the encoder waits for it. Call `future.result()` inside the timed
+function and return the completed value. Apply the same timeout and
+cleanup policy to both implementations.
+
 For measured calls, `collect` raises `TypeError` if the output itself is
-an iterator, including a generator or an iterator over an existing list.
-It stops before encoding and keeps the reported count with a null time
-and digest. A pair with this missing time shows no speed result.
+an iterator, async iterator, awaitable or `concurrent.futures.Future`.
+This includes generators, iterators over existing lists and even completed
+futures. Whether a future happens to finish before the check cannot
+change the outcome. The collector stops before encoding and keeps the
+reported count with a null time and digest. That pair shows no speed result.
+
+The collector never awaits, cancels or closes returned objects. Submitted
+work can continue after the error. The caller owns cleanup, including
+closing unused coroutines and shutting down executors.
 
 The check does not inspect warmup results, nested values or work hidden
 in custom objects. Saved v1 files cannot show when an encoder did the

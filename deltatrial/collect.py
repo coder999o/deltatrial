@@ -1,6 +1,7 @@
 """Collect v1 evidence from two trusted synchronous Python functions."""
 
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
+from concurrent.futures import Future
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -132,10 +133,10 @@ def _measure(run, function, encode):
     if type(count) is not int or not 0 <= count <= MAX_INT:
         raise ValueError("records must be a nonnegative signed 64-bit integer")
     run["records"] = count
-    if isinstance(output, Iterator):
-        # Timing iterator creation would count work done by the encoder as savings.
+    if isinstance(output, (Iterator, AsyncIterator, Awaitable, Future)):
+        # Timing setup alone would count work deferred to the encoder as savings.
         run["elapsed_ns"] = None
-        raise TypeError("materialize the iterator inside the timed function")
+        raise TypeError("materialize the iterator or resolve the async result inside the timed function")
     encoded = encode(output)
     if not isinstance(encoded, bytes):
         raise TypeError("encode must return bytes")
@@ -173,7 +174,8 @@ def collect(
 
     Each function returns (processed record count, materialized output).
     Only its call is timed. Encoding and hashing happen afterwards.
-    Returning an iterator as the output of a measured call raises TypeError.
+    Measured outputs that are iterators, async iterators, awaitables or
+    futures raise TypeError. The caller remains responsible for cleanup.
     Callbacks run in this process with its privileges. Exceptions propagate
     after an attempt to save partial evidence. No failed calls are retried.
 

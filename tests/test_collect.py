@@ -1,5 +1,7 @@
 """Check collection through recorded callbacks and replayable v1 artifacts."""
 
+import asyncio
+from concurrent.futures import Future
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -253,6 +255,53 @@ class CollectionTests(unittest.TestCase):
         evidence = self.load("evidence.json")
         self.assertEqual(review(self.plan, evidence)["decision"], "INCONCLUSIVE")
         self.assertIsNone(evidence["initial"][0]["elapsed_ns"])
+
+    def test_deferred_async_outputs_remain_owned_by_the_caller(self):
+        async def compute():
+            return batch()[1]
+
+        async def generate():
+            yield batch()[1]
+
+        class Deferred:
+            def __await__(self):
+                raise AssertionError("the collector awaited the result")
+
+        coroutine = compute()
+        self.addCleanup(coroutine.close)
+        stream = generate()
+        pending, completed = Future(), Future()
+        self.enterContext(patch.object(pending, "result", side_effect=self.fail))
+        completed.set_result(batch()[1])
+        for label, output in (
+            ("coroutine", coroutine), ("stream", stream), ("awaitable", Deferred()),
+            ("pending", pending), ("completed", completed),
+        ):
+            with self.subTest(label=label):
+                self.out = self.out.with_name(label)
+                encode = Mock(wraps=str.encode)
+                candidate = Mock(return_value=(1000, output))
+                with patch("deltatrial.collect.perf_counter_ns", side_effect=[0, 100, 100, 101]):
+                    with self.assertRaisesRegex(TypeError, "timed function"):
+                        self.collect(candidate=candidate, encode=encode)
+                candidate.assert_called_once_with()
+                encode.assert_called_once_with(batch()[1])
+                evidence = self.load("evidence.json")
+                failed = evidence["initial"][-1]
+                self.assertEqual(failed["records"], 1000)
+                self.assertIsNone(failed["elapsed_ns"])
+                self.assertIsNone(failed["output_sha256"])
+                result = review(self.plan, evidence)
+                self.assertEqual(result["decision"], "INCONCLUSIVE")
+                self.assertIsNone(result["initial"]["pairs"][0]["threshold_met"])
+
+        async def consume():
+            self.assertEqual(await coroutine, batch()[1])
+            self.assertEqual([item async for item in stream], [batch()[1]])
+
+        asyncio.run(consume())
+        self.assertFalse(pending.done())
+        self.assertEqual(completed.result(), batch()[1])
 
     def test_only_callback_time_counts_toward_threshold(self):
         now = 0
