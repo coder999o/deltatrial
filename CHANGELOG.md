@@ -25,3 +25,4 @@
 - Guide Codex reviewers to compare combined trials with the original first batch when available.
 - Identify changed plan fields and the first differing initial run when checking a saved batch.
 - Include selected runtime settings in the environment fingerprint with `build_plan(environment_bytes=...)`.
+- Hash large reference and output encodings incrementally with `reference_chunks` and `encode_chunks`.

@@ -98,7 +98,8 @@ python3 -m deltatrial report .trials/events
 采集前会把两种实现的预热和正式测量都计入预算。
 
 输入文件较大时，可以[分块读取文件来生成实验计划](docs/collect.md#read-a-large-input-in-chunks)，
-无需把整个文件读入内存。
+无需把整个文件读入内存。结果较大时，可以[分块编码参考结果和实测输出](docs/collect.md#encode-large-results-in-chunks)，
+避免在内存中再保留一份完整的序列化结果。
 
 若已有测量结果，也可以按[数据格式](docs/experiment-format.md)准备证据，无需重跑。
 

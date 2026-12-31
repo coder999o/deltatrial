@@ -117,7 +117,9 @@ For expensive workloads,
 both implementations and their warmups fit your budget before they run.
 
 For large input files, [build the plan in chunks](docs/collect.md#read-a-large-input-in-chunks)
-without loading the entire file into memory.
+without loading the entire file into memory. For large results,
+[encode the reference and outputs in chunks](docs/collect.md#encode-large-results-in-chunks)
+to avoid a second full copy during serialization.
 
 If you already have measurements, you can also [prepare v1 evidence](docs/experiment-format.md)
 directly and review it without running the workload again.

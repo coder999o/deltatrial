@@ -150,7 +150,46 @@ if the entire stream is empty or exhausted. For an intentionally empty
 snapshot, use `dataset_bytes=b""`. Passing both inputs, neither input or
 a non-byte chunk raises `TypeError`. Read errors propagate without a
 partial plan or retry. The caller owns the stream and closes it.
-The reference and each encoded output still need to fit in memory.
+
+## Encode large results in chunks
+
+If the result fits in memory but a second, serialized copy would be
+expensive, pass `reference_chunks` to `build_plan` and `encode_chunks`
+to `collect`. For the [event example](#use-the-collector-in-your-own-project),
+define this function before building the plan.
+
+```python
+import json
+
+def encode_ids(ids):
+    encoder = json.JSONEncoder(separators=(",", ":"))
+    for part in encoder.iterencode(ids):
+        yield part.encode("ascii")
+```
+
+Replace `reference_bytes=events.encode(events.EXPECTED)` with
+`reference_chunks=encode_ids(events.EXPECTED)` and `encode=events.encode`
+with `encode_chunks=encode_ids`. Leave the input and timing unchanged.
+For these integer IDs the concatenated bytes match the original compact
+JSON, including brackets and commas. Both forms give the same plan and
+output digests. Keep the same encoding across batches.
+
+The timed functions must still [finish their work](#keep-computation-inside-the-timer).
+Only the encoder may yield chunks. After each measurement, the collector
+calls it once and hashes the chunks in order without joining them. Use a
+fresh, finite iterable of `bytes` for every call. Include any separators
+needed to distinguish different results.
+
+Supply exactly one reference and one encoder. Conflicting or missing
+arguments, a single byte string in place of a stream, or non-byte chunks
+raise `TypeError`. A stream with no data raises `ValueError`, including an
+iterator reused after exhaustion. For intentionally empty encodings, use
+`reference_bytes=b""` and an `encode` function returning `b""`.
+
+A reference read error prevents plan creation. If an encoder fails after
+yielding some chunks, collection stops without retry and propagates the
+error. The partial observation keeps its time and count with a null digest.
+A prefix alone cannot satisfy the reference check.
 
 ## Check the source before confirmation
 
@@ -278,7 +317,8 @@ appears. If conditions change, start a new comparison.
   Use immutable inputs or reset state fairly.
   Use a batch large enough to measure on your system. A zero clock delta
   stops collection with a ValueError. The collector never rounds it up.
-- **Define equality.** Supply a deterministic encoder returning bytes. Encode
+- **Define equality.** Supply a deterministic encoder returning bytes or
+  [yielding byte chunks](#encode-large-results-in-chunks). Encode
   the independent answer and both outputs the same way. Keep all fields and
   ordering that matter. Encoding and hashing happen after timing. Only the
   count and digest enter the observation alongside its timing and metadata.

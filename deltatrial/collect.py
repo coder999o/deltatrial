@@ -17,12 +17,40 @@ from .validation import MAX_INT, plan_fingerprint, validate_plan
 Output = TypeVar("Output")
 
 
+def _check_snapshot(name, data, chunks):
+    if (data is None) == (chunks is None):
+        raise TypeError(f"supply exactly one of {name}_bytes or {name}_chunks")
+    if data is not None and not isinstance(data, bytes):
+        raise TypeError(f"{name}_bytes must be bytes")
+
+
+def _chunk_iterator(chunks, name):
+    if isinstance(chunks, (str, bytes, bytearray, memoryview)):
+        raise TypeError(f"{name}_chunks must be an iterable of byte chunks")
+    return iter(chunks)
+
+
+def _chunk_digest(chunks: Iterable[bytes], name: str) -> str:
+    digest = sha256()
+    has_data = False
+    for chunk in chunks:
+        if not isinstance(chunk, bytes):
+            raise TypeError(f"each {name} chunk must be bytes")
+        digest.update(chunk)
+        if chunk:
+            has_data = True
+    if not has_data:
+        raise ValueError(f"{name}_chunks yielded no data")
+    return digest.hexdigest()
+
+
 def build_plan(
     *,
     name: str,
     baseline: str,
     candidate: str,
-    reference_bytes: bytes,
+    reference_bytes: bytes | None = None,
+    reference_chunks: Iterable[bytes] | None = None,
     records: int,
     evaluator: str,
     timing: str,
@@ -38,7 +66,8 @@ def build_plan(
 
     Supply either dataset_bytes or a finite dataset_chunks iterable of bytes.
     Chunks are hashed in order with no separators and must contain data.
-    Pass the independent expected output as reference_bytes.
+    Supply the independent expected output as reference_bytes or
+    reference_chunks under the same rules.
     Use the same output encoder for collect(). Rebuild before confirmation
     to compare the current input, reference and runtime with the saved plan.
     To track one source snapshot, pass its nonempty bytes on both calls.
@@ -46,14 +75,8 @@ def build_plan(
     To include extra runtime settings, pass a nonempty environment_bytes
     snapshot each time. It supplements the built-in runtime fingerprint.
     """
-    if (dataset_bytes is None) == (dataset_chunks is None):
-        raise TypeError("supply exactly one of dataset_bytes or dataset_chunks")
-    if dataset_bytes is not None and not isinstance(dataset_bytes, bytes):
-        raise TypeError("dataset_bytes must be bytes")
-    if isinstance(dataset_chunks, (str, bytes, bytearray, memoryview)):
-        raise TypeError("dataset_chunks must be an iterable of byte chunks")
-    if not isinstance(reference_bytes, bytes):
-        raise TypeError("reference_bytes must be bytes")
+    _check_snapshot("dataset", dataset_bytes, dataset_chunks)
+    _check_snapshot("reference", reference_bytes, reference_chunks)
     if source_bytes is not None:
         if not isinstance(source_bytes, bytes):
             raise TypeError("source_bytes must be bytes")
@@ -82,6 +105,7 @@ def build_plan(
         runtime.append(sha256(environment_bytes).hexdigest())
     runtime_bytes = json.dumps(runtime, separators=(",", ":")).encode("ascii")
     dataset = sha256(dataset_bytes if dataset_bytes is not None else b"")
+    reference = sha256(reference_bytes if reference_bytes is not None else b"")
     plan = {
         "schema_version": 1,
         "name": name,
@@ -96,24 +120,19 @@ def build_plan(
         },
         "expected": {
             "records": records,
-            "output_sha256": sha256(reference_bytes).hexdigest(),
+            "output_sha256": reference.hexdigest(),
         },
         "pairs": pairs,
         "min_improvement_bps": min_improvement_bps,
     }
     # Validate the plan settings before consuming a one-shot input.
     validate_plan(plan)
-    if dataset_chunks is not None:
-        has_data = False
-        for chunk in dataset_chunks:
-            if not isinstance(chunk, bytes):
-                raise TypeError("each dataset chunk must be bytes")
-            dataset.update(chunk)
-            if chunk:
-                has_data = True
-        if not has_data:
-            raise ValueError("dataset_chunks yielded no data")
-        plan["context"]["dataset"] = dataset.hexdigest()
+    inputs = _chunk_iterator(dataset_chunks, "dataset") if dataset_chunks is not None else None
+    answers = _chunk_iterator(reference_chunks, "reference") if reference_chunks is not None else None
+    if inputs is not None:
+        plan["context"]["dataset"] = _chunk_digest(inputs, "dataset")
+    if answers is not None:
+        plan["expected"]["output_sha256"] = _chunk_digest(answers, "reference")
     return plan
 
 
@@ -128,7 +147,7 @@ def _pending_run(version, context):
     }
 
 
-def _measure(run, function, encode):
+def _measure(run, function, digest_output):
     start = perf_counter_ns()
     result = function()
     elapsed = perf_counter_ns() - start
@@ -146,13 +165,10 @@ def _measure(run, function, encode):
         # Timing setup alone would count work deferred to the encoder as savings.
         run["elapsed_ns"] = None
         raise TypeError("materialize the iterator or resolve the async result inside the timed function")
-    encoded = encode(output)
-    if not isinstance(encoded, bytes):
-        raise TypeError("encode must return bytes")
-    run["output_sha256"] = sha256(encoded).hexdigest()
+    run["output_sha256"] = digest_output(output)
 
 
-def _collect_phase(runs, plan, baseline, candidate, encode):
+def _collect_phase(runs, plan, baseline, candidate, digest_output):
     pair = ((plan["baseline"], baseline), (plan["candidate"], candidate))
     context = plan["context"]
     for index in range(plan["pairs"]):
@@ -165,7 +181,7 @@ def _collect_phase(runs, plan, baseline, candidate, encode):
                 for _ in range(context["warmup"]):
                     baseline()
                     candidate()
-            _measure(run, function, encode)
+            _measure(run, function, digest_output)
 
 
 def collect(
@@ -173,7 +189,8 @@ def collect(
     *,
     baseline: Callable[[], tuple[int, Output]],
     candidate: Callable[[], tuple[int, Output]],
-    encode: Callable[[Output], bytes],
+    encode: Callable[[Output], bytes] | None = None,
+    encode_chunks: Callable[[Output], Iterable[bytes]] | None = None,
     out: str | Path,
     initial_only: bool = False,
     confirm_from: str | Path | None = None,
@@ -183,6 +200,8 @@ def collect(
 
     Each function returns (processed record count, materialized output).
     Only its call is timed. Encoding and hashing happen afterwards.
+    Supply either encode returning bytes or encode_chunks returning a
+    fresh finite iterable of byte chunks containing at least one byte.
     Measured outputs that are iterators, async iterators, awaitables or
     futures raise TypeError. The caller remains responsible for cleanup.
     Callbacks run in this process with its privileges. Exceptions propagate
@@ -198,8 +217,21 @@ def collect(
     """
     validate_plan(plan)
     plan = deepcopy(plan)
-    if not all(callable(f) for f in (baseline, candidate, encode)):
-        raise TypeError("baseline, candidate and encode must be callable")
+    if (encode is None) == (encode_chunks is None):
+        raise TypeError("supply exactly one of encode or encode_chunks")
+    encoder = encode if encode is not None else encode_chunks
+    if not callable(baseline) or not callable(candidate) or not callable(encoder):
+        raise TypeError("baseline, candidate and the encoder must be callable")
+
+    def digest_output(output):
+        encoded = encoder(output)
+        if encode_chunks is not None:
+            chunks = _chunk_iterator(encoded, "encode")
+            return _chunk_digest(chunks, "encode")
+        if not isinstance(encoded, bytes):
+            raise TypeError("encode must return bytes")
+        return sha256(encoded).hexdigest()
+
     if type(initial_only) is not bool:
         raise TypeError("initial_only must be a boolean")
 
@@ -241,7 +273,7 @@ def collect(
     with (directory / "evidence.json").open("x", encoding="utf-8") as stream:
         try:
             for phase in phases:
-                _collect_phase(evidence[phase], plan, baseline, candidate, encode)
+                _collect_phase(evidence[phase], plan, baseline, candidate, digest_output)
         finally:
             json.dump(evidence, stream, indent=2)
             stream.write("\n")
