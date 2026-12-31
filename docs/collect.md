@@ -44,8 +44,9 @@ python3 -m examples.compare_events --reverse --diagnose
 Expect `First mismatch at index 0: expected 11, got 174.` and exit 1.
 Without `--reverse`, the check succeeds with exit 0. This local check
 neither reads nor changes saved measurements. It cannot tell you what
-a previous call returned. For private workloads, report only the index
-and inspect values locally.
+a previous call returned. For private workloads,
+[report only the position](#find-a-difference-in-your-own-output) and
+inspect values locally.
 
 ## Use the collector in your own project
 
@@ -129,6 +130,58 @@ trial or check its budget. `collect` checks the plan, saved evidence and
 call limit. An insufficient budget raises `ValueError` after preparation,
 before warmups or output creation. A successful collection still needs a
 separate review.
+
+## Find a difference in your own output
+
+If a report flags `output_sha256`, first check the processed count and
+the encoder. To locate a difference without printing private values,
+compare the independent answer with one fresh, untimed result from
+trusted code. Use the same input and encoding as the trial.
+
+Run this example from the checkout root. It calls the reversed candidate
+once and prints only the zero-based byte position.
+
+```python
+from deltatrial.diagnose import first_differing_byte
+from examples import compare_events as events
+
+count, actual = events.reversed_ids()
+if count != len(events.EVENTS):
+    raise ValueError("processed count differs")
+
+offset = first_differing_byte(events.encode(events.EXPECTED), events.encode(actual))
+if offset is not None:
+    print(f"First differing byte at offset {offset}")
+```
+
+Expect offset **2**. Both JSON arrays start with `[1`, then the first
+ID differs. A difference at the very first byte returns `0`. Test with
+`is not None` so that case stays visible. A matching prefix followed
+by missing or extra bytes differs at the shorter length.
+
+For an encoding with one record per line, count newlines before the
+offset to get the zero-based record index. Here the final row is missing.
+
+```python
+from deltatrial.diagnose import first_differing_byte
+
+expected = b"north\nsouth\n"
+offset = first_differing_byte(expected, b"north\n")
+if offset is not None:
+    print(expected.count(b"\n", 0, offset))  # 1
+```
+
+Each side accepts `bytes` or a fresh, independent stream of
+[byte chunks](#encode-large-results-in-chunks). Chunk boundaries can
+differ. Use `b""` for an empty encoding. A stream with no data or the
+same iterator on both sides raises `ValueError`. Non-byte chunks raise
+`TypeError`. Comparison stops at the first difference without checking
+the remaining chunks. Close your own streams and keep any read errors
+private. They propagate and can include data.
+
+`None` means the supplied encodings match. This helper cannot recover a
+past output from a digest. It never reads the saved trial or changes
+the decision.
 
 ## What the plan records
 

@@ -92,7 +92,8 @@ python3 -m deltatrial report .trials/events
 每个函数都要返回实际处理的记录数和完整输出。
 把[采集脚本](docs/collect.md#use-the-collector-in-your-own-project)复制到自己的项目，
 就能[分两次运行初测和复验](docs/collect.md#run-your-script-in-stages)，中途无需改脚本。
-指南还演示了如何[定位首个错误的 ID](docs/collect.md#locate-an-ordering-error)。
+如果输出摘要不一致，可以在本地重跑一次，[定位首个不同的字节](docs/collect.md#find-a-difference-in-your-own-output)，
+无需打印实际数据。
 示例会在复验前[核对 `compare_events.py` 的内容](docs/collect.md#check-the-source-before-confirmation)，
 避免把修改前后的两版代码混在同一次实验里。
 如果单次执行成本较高，可以[限制调用次数](docs/collect.md#limit-workload-calls)。

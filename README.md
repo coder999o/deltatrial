@@ -109,8 +109,9 @@ To adapt it, replace the input, independent answer, encoder and two
 functions. Each function returns the number of events processed and the
 completed output. Copy the [benchmark script](docs/collect.md#use-the-collector-in-your-own-project)
 to [run your own comparison in stages](docs/collect.md#run-your-script-in-stages)
-without editing it between runs. The guide also shows how to
-[locate the first wrong ID](docs/collect.md#locate-an-ordering-error).
+without editing it between runs. If an output digest differs,
+[locate the first differing byte](docs/collect.md#find-a-difference-in-your-own-output)
+in a fresh result without printing the values.
 The example checks the [contents of `compare_events.py`](docs/collect.md#check-the-source-before-confirmation)
 before confirmation so both phases use the same workload revision.
 For expensive workloads,
