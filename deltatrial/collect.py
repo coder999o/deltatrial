@@ -32,6 +32,7 @@ def build_plan(
     pairs: int = 4,
     warmup: int = 2,
     source_bytes: bytes | None = None,
+    environment_bytes: bytes | None = None,
 ) -> dict:
     """Build a validated v1 plan without running a benchmark or writing files.
 
@@ -42,6 +43,8 @@ def build_plan(
     to compare the current input, reference and runtime with the saved plan.
     To track one source snapshot, pass its nonempty bytes on both calls.
     Its digest is appended to the baseline, candidate and evaluator IDs.
+    To include extra runtime settings, pass a nonempty environment_bytes
+    snapshot each time. It supplements the built-in runtime fingerprint.
     """
     if (dataset_bytes is None) == (dataset_chunks is None):
         raise TypeError("supply exactly one of dataset_bytes or dataset_chunks")
@@ -71,6 +74,12 @@ def build_plan(
         platform.system(), platform.release(), platform.machine(),
         platform.python_implementation(), platform.python_version(),
     ]
+    if environment_bytes is not None:
+        if not isinstance(environment_bytes, bytes):
+            raise TypeError("environment_bytes must be bytes")
+        if not environment_bytes:
+            raise ValueError("environment_bytes cannot be empty")
+        runtime.append(sha256(environment_bytes).hexdigest())
     runtime_bytes = json.dumps(runtime, separators=(",", ":")).encode("ascii")
     dataset = sha256(dataset_bytes if dataset_bytes is not None else b"")
     plan = {

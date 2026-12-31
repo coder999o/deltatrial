@@ -70,6 +70,61 @@ class BuildPlanTests(unittest.TestCase):
                 with self.subTest(field=field, label=label), self.assertRaises(ValueError):
                     build_plan(**{**self.inputs, field: label}, source_bytes=b"code")
 
+    def test_environment_snapshot_supplements_the_default_runtime(self):
+        settings = b"private-worker-setting"
+        options = {**self.inputs, "source_bytes": b"source"}
+        original = build_plan(**options)
+        self.assertEqual(build_plan(**options, environment_bytes=None), original)
+        runtime = ["Linux", "6.8", "x86_64", "CPython", "3.11.1", sha256(settings).hexdigest()]
+        extended = build_plan(**options, environment_bytes=settings)
+        original["context"]["environment"] = sha256(
+            json.dumps(runtime, separators=(",", ":")).encode("ascii")
+        ).hexdigest()
+        self.assertEqual(extended, original)
+        self.assertNotIn(settings.decode(), json.dumps(extended))
+        with patch("platform.python_version", return_value="3.11.2"):
+            upgraded = build_plan(**options, environment_bytes=settings)
+        self.assertNotEqual(extended["context"]["environment"], upgraded["context"]["environment"])
+
+    def test_invalid_environment_does_not_consume_input(self):
+        chunks = iter([b"untouched"])
+        options = {**self.inputs, "dataset_bytes": None, "dataset_chunks": chunks}
+        for invalid in ("setting", bytearray(b"setting"), memoryview(b"setting"), 0):
+            with self.subTest(invalid=invalid), self.assertRaises(TypeError):
+                build_plan(**options, environment_bytes=invalid)
+        with self.assertRaises(ValueError):
+            build_plan(**options, environment_bytes=b"")
+        self.assertEqual(next(chunks), b"untouched")
+
+    def test_environment_changes_block_confirmation_before_warmups(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        first, out = root / "first", root / "confirmed"
+        options = {**self.inputs, "pairs": 2, "warmup": 1}
+        plan = build_plan(**options, environment_bytes=b"threads=2")
+
+        def batch():
+            return 2, "255"
+
+        ticks = [0, 100, 100, 180, 180, 260, 260, 360]
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=ticks * 2):
+            collect(plan, baseline=batch, candidate=batch, encode=str.encode,
+                    initial_only=True, out=first)
+            before = {p.name: p.read_bytes() for p in first.iterdir()}
+            for settings in (b"threads=4", None):
+                with self.subTest(settings=settings):
+                    changed = build_plan(**options, environment_bytes=settings)
+                    with self.assertRaisesRegex(ValueError, "context[.]environment"):
+                        collect(changed, baseline=self.fail, candidate=self.fail,
+                                encode=self.fail, confirm_from=first, out=out)
+                    self.assertFalse(out.exists())
+
+            matching = build_plan(**options, environment_bytes=b"threads=2")
+            collect(matching, baseline=batch, candidate=batch, encode=str.encode,
+                    confirm_from=first, out=out)
+        self.assertEqual(before, {p.name: p.read_bytes() for p in first.iterdir()})
+        evidence = json.loads((out / "evidence.json").read_bytes())
+        self.assertEqual(review(plan, evidence)["decision"], "VERIFIED")
+
     def test_chunk_boundaries_do_not_change_plan_identity(self):
         data = b"\x00\xff\na,b\r\n"
         options = {**self.inputs, "source_bytes": b"reader"}

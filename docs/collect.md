@@ -94,11 +94,33 @@ warmups per implementation per phase. Set `pairs` to an even integer from
 Invalid plan values raise `ValueError`. Non-byte inputs to `dataset_bytes`
 or `reference_bytes` raise `TypeError`.
 
-The environment digest covers the operating system, release, architecture,
-Python implementation and Python version. It cannot distinguish identical
-runtimes on different machines or detect changes in load, dependencies or
-build flags. Check these separately. For a custom environment ID, pass a
+The default environment digest covers the operating system, release,
+architecture, Python implementation and Python version. It does not
+distinguish identical runtimes on different machines or track load,
+dependencies or runtime flags. For a custom environment ID, pass a
 [v1 dictionary](experiment-format.md) directly to `collect`.
+
+## Track extra runtime settings
+
+Starting Python with `-O` can change the work done inside a timed function
+while leaving the Python version unchanged. To check the optimization
+level, import `sys` and add the keyword argument
+`environment_bytes=f"optimize={sys.flags.optimize}".encode("ascii")`
+to the `build_plan` call above. Recompute the setting in each process
+before collection. The bundled examples use the default fingerprint.
+
+For several settings, encode the effective values in a stable order.
+Include only nonsecret details relevant to the comparison, such as a
+worker count or a library version. Avoid dumping the process environment.
+Even a digest can reveal whether a guessed value matches.
+
+`build_plan` adds the snapshot's SHA-256 digest to the runtime information
+before computing `context.environment`. The plan stores only the combined
+digest. An empty snapshot raises `ValueError` and a non-byte snapshot
+raises `TypeError`. Omitting the argument or passing `None` keeps the
+default fingerprint. Adding, removing or changing the snapshot between
+batches blocks confirmation before warmups. Restore the original settings
+or start a fresh trial.
 
 ## Read a large input in chunks
 
@@ -216,7 +238,8 @@ the reviewer which saved copy to compare against. For an independent
 review, use the copy you kept before confirmation.
 
 A plan mismatch lists the fields that changed. For `context.environment`,
-check the runtime. For `context.dataset`, compare the input snapshots.
+check the runtime and any [extra settings](#track-extra-runtime-settings).
+For `context.dataset`, compare the input snapshots.
 If `baseline`, `candidate` and `context.evaluator` changed together in
 the event example, check the [script bytes](#check-the-source-before-confirmation).
 Use the original conditions for confirmation or start a new comparison.
