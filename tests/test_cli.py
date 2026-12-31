@@ -99,6 +99,56 @@ class CommandTests(unittest.TestCase):
             markdown.stdout, self.invoke(plan, evidence, "verify", "--format", "markdown").stdout
         )
 
+    def test_elapsed_medians_expose_a_shift_hidden_by_equal_reductions(self):
+        plan, evidence = experiment()
+        for phase, scale in (("initial", 10_000), ("confirmation", 10_000_000)):
+            for run in evidence[phase]:
+                run["elapsed_ns"] *= scale
+
+        result = self.invoke(plan, evidence, "report")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        summary = result.stdout.split("### Initial")[0]
+        self.assertIn("## VERIFIED", summary)
+        self.assertIn("| Batch | Timed pairs | Baseline median (ns) | Candidate median (ns) |", summary)
+        self.assertIn("| Initial | 2 | 1,000,000 | 800,000 |", summary)
+        self.assertIn("| Confirmation | 2 | 1,000,000,000 | 800,000,000 |", summary)
+        self.assertEqual(result.stdout.count("Median reduction 20.00%"), 2)
+        self.assertEqual(result.stdout, self.invoke(plan, evidence, "verify", "--format", "markdown").stdout)
+
+    def test_elapsed_medians_use_only_pairs_with_both_times_even_on_rejection(self):
+        plan, evidence = experiment()
+        evidence["initial"][1]["elapsed_ns"] = None
+        evidence["initial"][2].update(records=49, elapsed_ns=37)
+        evidence["initial"][3]["elapsed_ns"] = 90
+        evidence["confirmation"][0]["elapsed_ns"] = None
+        evidence["confirmation"][2]["elapsed_ns"] = 41
+        result = self.invoke(plan, evidence, "report", encoding="ascii")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("## REJECTED", result.stdout)
+        self.assertIn("| Initial | 1 | 90 | 37 |", result.stdout)
+        self.assertIn("| Confirmation | 1 | 100 | 41 |", result.stdout)
+
+    def test_no_batch_comparison_without_timed_pairs_in_both_phases(self):
+        for phase in ("initial", "confirmation"):
+            for remaining in (0, 1, 4):
+                with self.subTest(phase=phase, remaining=remaining):
+                    plan, evidence = experiment()
+                    del evidence[phase][remaining:]
+                    for run in evidence[phase]:
+                        if run["version"] == "A":
+                            run["elapsed_ns"] = None
+                    result = self.invoke(plan, evidence, "report")
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertNotIn("Timed pairs", result.stdout)
+
+    def test_elapsed_medians_keep_half_nanoseconds_above_float_precision(self):
+        plan, evidence = experiment()
+        for run, elapsed in zip(evidence["initial"], (2**63 - 1, 1, 2, 2**63 - 2), strict=True):
+            run["elapsed_ns"] = elapsed
+        result = self.invoke(plan, evidence, "report")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("| Initial | 2 | 9,223,372,036,854,775,806.5 | 1.5 |", result.stdout)
+
     def test_one_nanosecond_short_of_threshold_even_beyond_float_precision(self):
         plan, evidence = experiment()
         for run in evidence["initial"]:

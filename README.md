@@ -56,9 +56,11 @@ same demo without running the workload again.
 python3 -m deltatrial report .trials/indexed
 ```
 
-Read each row as a pair of timings. The example requires at least 20% less
-time in every pair across both batches. Timings depend on your machine.
-A fast median alone cannot earn **VERIFIED**. If a percentage rounds to
+Start with the [median times for each batch](docs/decision-rules.md#compare-elapsed-times-across-batches).
+Both versions can slow down together while showing the same percentage
+reduction. Then check each pair under **Initial** and **Confirmation**.
+The example requires at least 20% less time in every pair across both
+batches. Timings depend on your machine. If a percentage rounds to
 the target but the pair misses it, the report shows
 [the gap in nanoseconds](docs/decision-rules.md#read-a-rounded-percentage).
 

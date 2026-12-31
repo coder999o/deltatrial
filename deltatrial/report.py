@@ -18,12 +18,42 @@ def _speed_target(pair, min_improvement_bps):
     return f"Missed by {pair['candidate_ns'] - limit} ns"
 
 
+def _median_ns(times):
+    # The two middle values coincide for odd counts. Keep half nanoseconds
+    # exactly, even when the observations exceed floating-point precision.
+    ordered = sorted(times)
+    low = ordered[(len(ordered) - 1) // 2]
+    high = ordered[len(ordered) // 2]
+    whole, half = divmod(low + high, 2)
+    return f"{whole:,}.5" if half else f"{whole:,}"
+
+
+def _batch_times(result):
+    rows = []
+    for phase in ("initial", "confirmation"):
+        timed = [p for p in result[phase]["pairs"] if p["reduction_pct"] is not None]
+        if not timed:
+            return []
+        baseline = _median_ns(p["baseline_ns"] for p in timed)
+        candidate = _median_ns(p["candidate_ns"] for p in timed)
+        rows.append(f"| {phase.capitalize()} | {len(timed)} | {baseline} | {candidate} |")
+    return [
+        "",
+        "| Batch | Timed pairs | Baseline median (ns) | Candidate median (ns) |",
+        "| :--- | ---: | ---: | ---: |",
+        *rows,
+        "",
+        "If both medians shift together, check the timing units and workload conditions.",
+    ]
+
+
 def markdown(result: dict) -> str:
     lines = [
         f"## {result['decision']} · {result['name']}", "",
         f"Required time reduction per pair: {_pct(result['min_improvement_bps'] / 100)}.",
         "",
         *(f"- {reason}" for reason in result["reasons"]),
+        *_batch_times(result),
     ]
     for phase in ("initial", "confirmation"):
         data = result[phase]

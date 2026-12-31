@@ -8,8 +8,30 @@ Each pair compares two executions of the same work. A is the baseline and
 B the candidate. The measurement order alternates AB, BA within each phase.
 DeltaTrial tests `(A - B) × 10000 >= A × min_improvement_bps` using integers.
 A change from 100 to 80 ns meets a 20% threshold exactly. A change to 81 ns
-misses it. The displayed median and range describe paired percentage reductions
-within each batch. They do not determine the decision.
+misses it. Each batch shows the median and range of paired percentage
+reductions. They do not determine the decision.
+
+## Compare elapsed times across batches
+
+A baseline of 1,000,000 ns and a candidate of 800,000 ns show a 20%
+reduction. Multiply both times by 1,000 and the reduction stays at 20%.
+The Markdown report compares the two batches in a single table.
+
+| Batch | Timed pairs | Baseline median (ns) | Candidate median (ns) |
+| :--- | ---: | ---: | ---: |
+| Initial | 2 | 1,000,000 | 800,000 |
+| Confirmation | 2 | 1,000,000,000 | 800,000,000 |
+
+Here the baseline rose from 1 ms to 1 s. Check the timer units, input
+and machine conditions before relying on the result. The table cannot
+explain the change. The decision still uses each pair's reduction.
+
+Both columns use the same pairs within a batch. A pair counts if both
+times are present, even if the output is wrong or unchecked. The table
+appears only when each batch has at least one such pair. With an even
+count, each median averages the two middle times. Computing a reduction
+from the column medians can give a different value from the median of
+the individual pairs' reductions.
 
 ## Read a rounded percentage
 
