@@ -95,6 +95,8 @@ def plan_fingerprint(plan):
 
 
 def validate_evidence(plan, evidence):
+    if type(evidence) is dict and evidence.get("interrupted") is True:
+        raise Invalid("collection marked as interrupted. Start a new trial")
     _fields(evidence, "schema_version plan_sha256 initial confirmation", "evidence")
     _integer(evidence["schema_version"], "evidence version", 1, 1)
     require(evidence["plan_sha256"] == plan_fingerprint(plan),

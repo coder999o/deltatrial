@@ -268,6 +268,20 @@ class CommandTests(unittest.TestCase):
                 evidence["plan_sha256"] = plan_digest(plan)
                 self.check_decision(plan, evidence, "INVALID")
 
+    def test_interrupted_diagnostic_cannot_pass_as_complete_evidence(self):
+        plan, evidence = experiment()
+        for value in (True, False, None, "private"):
+            evidence["interrupted"] = value
+            for action in ("verify", "report"):
+                with self.subTest(marker=value, action=action):
+                    result = self.invoke(plan, evidence, action)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("INVALID", result.stderr)
+                    self.assertNotIn("private", result.stderr)
+                    if value is True:
+                        self.assertIn("interrupted", result.stderr)
+
     def test_ambiguous_malformed_or_oversized_json(self):
         plan, evidence = experiment()
         valid = json.dumps(evidence)

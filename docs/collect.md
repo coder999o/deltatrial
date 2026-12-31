@@ -443,7 +443,8 @@ appears. If conditions change, start a new comparison.
   A collision fails before executing the workload. Callback errors abort
   collection and propagate without retry. The collector attempts to save
   partial evidence. A hard process stop or storage failure can leave missing
-  or unreadable files. Discard any acceptance claim from an interrupted run.
+  or unreadable files. [Check for interruptions](#check-for-interruptions)
+  before relying on a result.
 
 Use only trusted local callbacks. They run with your process permissions,
 without a sandbox, timeout or rollback. Collection returns `None` and does
@@ -494,3 +495,25 @@ Older collectors could leave the confirmation list empty in this case.
 If you know collection failed, keep the failed attempt for diagnosis and
 start a new comparison after correcting the problem, even if an older
 report says **ELIGIBLE**.
+
+## Check for interruptions
+
+An interruption can happen just after the last digest is recorded, or
+before the collector reserves the first confirmation run. In either case
+the file could look like a complete trial or an eligible first batch.
+
+If collection stops at such a boundary, the collector preserves the
+observations and adds `"interrupted": true` to `evidence.json` when it can.
+This extra field deliberately makes the diagnostic file **INVALID** under
+[v1](experiment-format.md#evidence). Both review commands exit 2 and
+`confirm_from` refuses the file. Keep it intact for diagnosis. Start a
+new trial in a fresh directory after addressing the cause.
+
+If the last batch is visibly incomplete, the usual rules for partial
+evidence still apply. For example, a missing time can produce
+**INCONCLUSIVE**, and a wrong candidate output still gives **REJECTED**.
+
+A missing marker cannot prove the process exited normally. Older collectors
+could save apparently complete results on interruption. A process can also
+stop after writing the file. If you know a collection failed, discard any
+acceptance claim even if a report says **ELIGIBLE** or **VERIFIED**.

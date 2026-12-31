@@ -84,6 +84,10 @@ first timed call. It provides no timing or correctness result. Preserve
 interrupted and failed observations. Never drop a slow pair or replace a
 failed run. See [decision rules](decision-rules.md).
 
+A [collection interrupted at a batch boundary](collect.md#check-for-interruptions)
+can leave a diagnostic file with an extra `interrupted` field. This file
+is invalid for v1 review. Never remove the field to reuse the observations.
+
 A matching fingerprint binds the evidence to the supplied plan. It cannot
 establish when the plan was written, authenticate the collector or prove
 a fresh experiment actually ran. Review the reference, collection code

@@ -205,7 +205,9 @@ def collect(
     Measured outputs that are iterators, async iterators, awaitables or
     futures raise TypeError. The caller remains responsible for cleanup.
     Callbacks run in this process with its privileges. Exceptions propagate
-    after an attempt to save partial evidence. No failed calls are retried.
+    after an attempt to save partial evidence. If an interruption leaves a
+    full batch with no pending run, the saved diagnostic is marked invalid.
+    No failed calls are retried.
 
     Set initial_only for a first batch. To confirm an ELIGIBLE batch later,
     pass its directory as confirm_from with the same plan and a new out.
@@ -271,9 +273,17 @@ def collect(
         stream.write("\n")
 
     with (directory / "evidence.json").open("x", encoding="utf-8") as stream:
+        finished = False
         try:
             for phase in phases:
                 _collect_phase(evidence[phase], plan, baseline, candidate, digest_output)
+            finished = True
         finally:
-            json.dump(evidence, stream, indent=2)
-            stream.write("\n")
+            if not finished:
+                # Between batches or after the last digest there may be no
+                # missing observation to distinguish an abort from success.
+                runs = evidence["confirmation"] or evidence["initial"]
+                if len(runs) == 2 * plan["pairs"] and runs[-1]["output_sha256"] is not None:
+                    evidence["interrupted"] = True
+            # Finish encoding before writing any reviewable JSON.
+            stream.write(json.dumps(evidence, indent=2) + "\n")

@@ -29,3 +29,4 @@
 - Use `parse_collection_args` in your own Python script to select the output directory, phase and call limit.
 - Locate the first differing byte in fresh output encodings with `deltatrial.diagnose.first_differing_byte`.
 - Compare median baseline and candidate times across batches in Markdown reports.
+- Prevent interrupted collection at a batch boundary from producing a verified or reusable trial.

@@ -170,6 +170,22 @@ class CollectionTests(unittest.TestCase):
                 else:
                     self.assertEqual(len(evidence["initial"]), 4)
 
+    def test_interrupted_serialization_does_not_publish_a_complete_trial(self):
+        original = json.JSONEncoder.iterencode
+
+        def interrupted(encoder, value, *args, **kwargs):
+            yield from original(encoder, value, *args, **kwargs)
+            if "confirmation" in value:
+                raise KeyboardInterrupt
+
+        ticks = [0, 100, 100, 180, 180, 260, 260, 360]
+        with patch("deltatrial.collect.perf_counter_ns", side_effect=ticks * 2):
+            with patch.object(json.JSONEncoder, "iterencode", interrupted):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.collect()
+        self.assertEqual(self.load("plan.json"), self.plan)
+        self.assertEqual((self.out / "evidence.json").read_bytes(), b"")
+
     def test_raised_exception_aborts_confirmation_without_retries(self):
         attempts = 0
 

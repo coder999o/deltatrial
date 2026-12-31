@@ -154,6 +154,38 @@ class ConfirmationTests(unittest.TestCase):
         self.assertEqual(previous.read_bytes(), b"keep")
         self.assertFalse((self.out / "plan.json").exists())
 
+    def test_failure_before_first_confirmation_id_cannot_create_an_eligible_copy(self):
+        with patch("deltatrial.collect.uuid4", side_effect=OSError("private error")):
+            with self.assertRaisesRegex(OSError, "private error"):
+                self.confirm(self.fail, self.fail)
+        raw = (self.out / "evidence.json").read_bytes()
+        self.assertNotIn(b"private error", raw)
+        saved = json.loads(raw)
+        self.assertEqual(saved["initial"], self.evidence["initial"])
+        self.assertEqual(saved["confirmation"], [])
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            review(self.plan, saved)
+        retry = self.out.with_name("retry")
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            collect(self.plan, baseline=self.fail, candidate=self.fail, encode=self.fail,
+                    out=retry, confirm_from=self.out)
+        self.assertFalse(retry.exists())
+
+    def test_interrupt_after_last_observation_preserves_runs_without_a_verdict(self):
+        def interrupted(runs, *_):
+            runs.extend(self.previous)
+            raise KeyboardInterrupt
+
+        # Simulate an interrupt at the phase boundary after all four runs were recorded.
+        with patch("deltatrial.collect._collect_phase", side_effect=interrupted):
+            with self.assertRaises(KeyboardInterrupt):
+                self.confirm(self.fail, self.fail)
+        saved = json.loads((self.out / "evidence.json").read_bytes())
+        self.assertEqual(saved["initial"], self.evidence["initial"])
+        self.assertEqual(saved["confirmation"], self.previous)
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            review(self.plan, saved)
+
     def test_failed_confirmation_warmup_cannot_be_reused_as_a_first_batch(self):
         calls = []
 
