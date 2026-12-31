@@ -88,16 +88,42 @@ python3 -m examples.compare_events --out .trials/events &&
 python3 -m deltatrial report .trials/events
 ```
 
-接入自己的任务时，替换输入、独立参考答案、编码器和两个被测函数。
-每个函数都要返回实际处理的记录数和完整输出。
-把[采集脚本](docs/collect.md#use-the-collector-in-your-own-project)复制到自己的项目，
-就能[分两次运行初测和复验](docs/collect.md#run-your-script-in-stages)，中途无需改脚本。
-如果输出摘要不一致，可以在本地重跑一次，[定位首个不同的字节](docs/collect.md#find-a-difference-in-your-own-output)，
-无需打印实际数据。
-示例会在复验前[核对 `compare_events.py` 的内容](docs/collect.md#check-the-source-before-confirmation)，
-避免把修改前后的两版代码混在同一次实验里。
-如果单次执行成本较高，可以[限制调用次数](docs/collect.md#limit-workload-calls)。
-采集前会把两种实现的预热和正式测量都计入预算。
+### 在自己的项目中分两次采集
+
+激活目标项目的虚拟环境，在可信的 DeltaTrial 仓库根目录运行一次
+`python3 -m pip install .`。安装构建工具时可能需要联网。
+只需把 [compare_events.py](examples/compare_events.py) 复制到目标项目。
+保持虚拟环境激活，进入脚本所在目录，接下来的命令都在这里运行。
+每次采集都要指定尚不存在的输出目录。
+
+```sh
+python3 compare_events.py --initial-only --out first --max-calls 12 &&
+python3 -m deltatrial report first
+```
+
+先看报告里的判定。**ELIGIBLE** 的退出码为 1，表示初测通过，仍需复验。
+只有看到 **ELIGIBLE** 才继续。保留 `first` 目录，两次采集之间
+[不要修改脚本](docs/collect.md#check-the-source-before-confirmation)。
+
+```sh
+python3 compare_events.py --confirm-from first --out combined --max-calls 12 &&
+python3 -m deltatrial report combined --initial first
+```
+
+每批[需要调用 12 次](docs/collect.md#limit-workload-calls)，包含两种实现的预热和正式测量。
+预算不足时，脚本在预热前退出，退出码为 2，不创建输出目录。
+最终报告会核对合并结果中的初测记录与原始副本是否一致。若不一致，保留两个目录，先查明原因。
+
+在同一目录运行 `python3 compare_events.py --reverse --diagnose`，可以用模拟数据复现顺序错误。
+这条命令会重新调用一次错误版本，不计时，退出码为 1。它会打印首个差异的位置和数值，
+即索引 0 处预期为 11，实际为 174。处理私有数据时，请改用
+[只返回字节位置的诊断方法](docs/collect.md#find-a-difference-in-your-own-output)。
+
+### 换成自己的任务
+
+一起替换输入、独立参考答案、编码器和两个被测函数。
+每个函数都要返回实际处理的记录数和完整输出。开始新实验前，更新实验计划中的版本标识、
+计时范围和耗时目标。已有基准脚本时，可以直接[复用采集参数](docs/collect.md#run-your-script-in-stages)。
 
 输入文件较大时，可以[分块读取文件来生成实验计划](docs/collect.md#read-a-large-input-in-chunks)，
 无需把整个文件读入内存。结果较大时，可以[分块编码参考结果和实测输出](docs/collect.md#encode-large-results-in-chunks)，

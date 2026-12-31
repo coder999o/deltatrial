@@ -55,8 +55,13 @@ For a separate project, activate its virtual environment and run
 Pip may need network access to fetch build tools. The checkout examples
 above run without installation.
 
-Copy [compare_events.py](../examples/compare_events.py) into your project
-and save this script beside it as `bench.py`. It reads the command line
+For a single-file example, copy [compare_events.py](../examples/compare_events.py)
+into your project. Run `python3 compare_events.py --help` from its folder.
+You can [collect both stages](../README.md#run-both-stages-from-your-project)
+with this file alone.
+
+To call the Python API from a separate script, save the following as
+`bench.py` beside the copy. It reads the command line
 before importing the workload, so `python3 bench.py --help` can show the
 options without preparing any data. When adapting the example, replace
 the functions, encoder, input and reference together.
@@ -107,16 +112,16 @@ only. If you change `bench.py`, start a new comparison. Choose a fresh
 output directory for each run. Start with the initial batch.
 
 ```sh
-python3 bench.py --out first --initial-only --max-calls 12 &&
-python3 -m deltatrial report first
+python3 bench.py --out first-api --initial-only --max-calls 12 &&
+python3 -m deltatrial report first-api
 ```
 
 Only if the report says **ELIGIBLE** (exit 1), collect confirmation and
 compare the combined result with your retained first batch.
 
 ```sh
-python3 bench.py --out combined --confirm-from first --max-calls 12 &&
-python3 -m deltatrial report combined --initial first
+python3 bench.py --out combined-api --confirm-from first-api --max-calls 12 &&
+python3 -m deltatrial report combined-api --initial first-api
 ```
 
 The helper requires `--out DIR`. It selects both phases by default.
@@ -138,8 +143,10 @@ the encoder. To locate a difference without printing private values,
 compare the independent answer with one fresh, untimed result from
 trusted code. Use the same input and encoding as the trial.
 
-Run this example from the checkout root. It calls the reversed candidate
-once and prints only the zero-based byte position.
+Run this example from the checkout root. If you are working beside the
+standalone copy instead, replace `from examples import compare_events as events`
+with `import compare_events as events`. The example calls the reversed
+candidate once and prints only the zero-based byte position.
 
 ```python
 from deltatrial.diagnose import first_differing_byte
@@ -342,7 +349,7 @@ shortens a batch. A limit of zero blocks every valid plan.
 The repository examples [compare_events.py](../examples/compare_events.py)
 and [batch-processing/collect.py](../examples/batch-processing/collect.py)
 exit 2 if you repeat a value option or exceed the call limit.
-The [standalone script](#run-your-script-in-stages) also exits 2 for
+The [`bench.py` script](#run-your-script-in-stages) also exits 2 for
 repeated value options. It leaves a budget error to Python, which prints
 the `ValueError` and exits 1.
 

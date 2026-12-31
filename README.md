@@ -105,18 +105,47 @@ python3 -m examples.compare_events --out .trials/events &&
 python3 -m deltatrial report .trials/events
 ```
 
-To adapt it, replace the input, independent answer, encoder and two
-functions. Each function returns the number of events processed and the
-completed output. Copy the [benchmark script](docs/collect.md#use-the-collector-in-your-own-project)
-to [run your own comparison in stages](docs/collect.md#run-your-script-in-stages)
-without editing it between runs. If an output digest differs,
+### Run both stages from your project
+
+Activate your project's virtual environment. From the trusted DeltaTrial
+checkout root, run `python3 -m pip install .` once. Pip may need network
+access for build tools. Copy just [compare_events.py](examples/compare_events.py)
+to your project. Run the following commands from the folder containing
+that copy, with the same environment active. Choose fresh output directories.
+
+```sh
+python3 compare_events.py --initial-only --out first --max-calls 12 &&
+python3 -m deltatrial report first
+```
+
+Keep `first` and the [script contents](docs/collect.md#check-the-source-before-confirmation)
+unchanged. Run the second batch only if the report says **ELIGIBLE**.
+The report exits 1 in this case because confirmation is still pending.
+
+```sh
+python3 compare_events.py --confirm-from first --out combined --max-calls 12 &&
+python3 -m deltatrial report combined --initial first
+```
+
+Each batch needs [12 calls](docs/collect.md#limit-workload-calls),
+including warmups. A lower limit stops collection before any calls or
+output (exit 2). The final report checks the combined trial against
+`first`. On a mismatch, keep both directories and check what changed.
+
+To see an ordering error on synthetic data, run
+`python3 compare_events.py --reverse --diagnose` in the same folder.
+It makes one fresh, untimed call. At index 0 it prints the expected
+ID (11) and the actual ID (174), then exits 1. For private data,
 [locate the first differing byte](docs/collect.md#find-a-difference-in-your-own-output)
-in a fresh result without printing the values.
-The example checks the [contents of `compare_events.py`](docs/collect.md#check-the-source-before-confirmation)
-before confirmation so both phases use the same workload revision.
-For expensive workloads,
-[set a call limit](docs/collect.md#limit-workload-calls) to check that
-both implementations and their warmups fit your budget before they run.
+instead.
+
+### Adapt the workload
+
+Replace the input, independent answer, encoder and both functions together.
+Each function returns the processed count and completed output. Update
+the plan's version labels, timing boundary and target before starting a
+new comparison. If you already have a benchmark script, reuse the
+[collection options](docs/collect.md#run-your-script-in-stages) in it.
 
 For large input files, [build the plan in chunks](docs/collect.md#read-a-large-input-in-chunks)
 without loading the entire file into memory. For large results,
