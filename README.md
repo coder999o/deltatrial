@@ -107,11 +107,12 @@ python3 -m deltatrial report .trials/events
 
 To adapt it, replace the input, independent answer, encoder and two
 functions. Each function returns the number of events processed and the
-completed output. The [collector guide](docs/collect.md) shows how to
-locate the first wrong ID and [confirm a saved batch](docs/collect.md#confirm-a-saved-first-batch)
-without editing the script between runs. The example checks the
-[script contents](docs/collect.md#check-the-source-before-confirmation)
-before confirmation so a local edit cannot mix two revisions in one trial.
+completed output. Copy the [benchmark script](docs/collect.md#use-the-collector-in-your-own-project)
+to [run your own comparison in stages](docs/collect.md#run-your-script-in-stages)
+without editing it between runs. The guide also shows how to
+[locate the first wrong ID](docs/collect.md#locate-an-ordering-error).
+The example checks the [contents of `compare_events.py`](docs/collect.md#check-the-source-before-confirmation)
+before confirmation so both phases use the same workload revision.
 For expensive workloads,
 [set a call limit](docs/collect.md#limit-workload-calls) to check that
 both implementations and their warmups fit your budget before they run.

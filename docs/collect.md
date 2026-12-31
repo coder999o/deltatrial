@@ -54,29 +54,81 @@ For a separate project, activate its virtual environment and run
 Pip may need network access to fetch build tools. The checkout examples
 above run without installation.
 
-Copy [compare_events.py](../examples/compare_events.py) into your project.
-From there, run `python3 compare_events.py --help`. To try the Python API,
-save the following as a separate script beside the copy and run it to
-collect both phases in `trial-1`. When adapting the example, replace the
-functions, encoder, input and reference together.
+Copy [compare_events.py](../examples/compare_events.py) into your project
+and save this script beside it as `bench.py`. It reads the command line
+before importing the workload, so `python3 bench.py --help` can show the
+options without preparing any data. When adapting the example, replace
+the functions, encoder, input and reference together.
 
 ```python
 from pathlib import Path
 
-import compare_events as events
+from deltatrial.arguments import parse_collection_args
 from deltatrial.collect import build_plan, collect
 
-plan = build_plan(
-    name="event-order", baseline="list-v1", candidate="dict-v1",
-    source_bytes=Path(events.__file__).read_bytes(),
-    dataset_bytes=events.encode(events.EVENTS),
-    reference_bytes=events.encode(events.EXPECTED),
-    records=len(events.EVENTS), evaluator="ordered-ids-v1",
-    timing="deduplicate-and-materialize", min_improvement_bps=2000,
-)
-collect(plan, baseline=events.scan, candidate=events.indexed,
-        encode=events.encode, out="trial-1", max_calls=24)
+
+def main():
+    options = parse_collection_args()
+    import compare_events as events
+
+    plan = build_plan(
+        name="event-order", baseline="list-v1", candidate="dict-v1",
+        source_bytes=Path(events.__file__).read_bytes(),
+        dataset_bytes=events.encode(events.EVENTS),
+        reference_bytes=events.encode(events.EXPECTED),
+        records=len(events.EVENTS), evaluator="ordered-ids-v1",
+        timing="deduplicate-and-materialize", min_improvement_bps=2000,
+    )
+    collect(plan, baseline=events.scan, candidate=events.indexed,
+            encode=events.encode, **options)
+
+
+if __name__ == "__main__":
+    main()
 ```
+
+Run both phases in one process and review the result.
+
+```sh
+python3 bench.py --out trial-1 --max-calls 24 &&
+python3 -m deltatrial report trial-1
+```
+
+## Run your script in stages
+
+`parse_collection_args()` reads the script's arguments and returns
+`out`, `initial_only`, `confirm_from` and `max_calls` as keyword arguments
+for `collect`. Call it before preparing data. You can also pass a list
+of argument strings without the script name.
+
+Keep both files unchanged. The plan tracks the bytes of `compare_events.py`
+only. If you change `bench.py`, start a new comparison. Choose a fresh
+output directory for each run. Start with the initial batch.
+
+```sh
+python3 bench.py --out first --initial-only --max-calls 12 &&
+python3 -m deltatrial report first
+```
+
+Only if the report says **ELIGIBLE** (exit 1), collect confirmation and
+compare the combined result with your retained first batch.
+
+```sh
+python3 bench.py --out combined --confirm-from first --max-calls 12 &&
+python3 -m deltatrial report combined --initial first
+```
+
+The helper requires `--out DIR`. It selects both phases by default.
+Choose at most one of `--initial-only` and `--confirm-from DIR`.
+Without [`--max-calls`](#limit-workload-calls), the plan alone determines
+the number of calls. A limit of zero blocks every valid schedule.
+
+`--help` exits 0. Usage errors, including empty paths, abbreviated long options
+and repeated options that take values, exit 2. Parsing does not read the
+trial or check its budget. `collect` checks the plan, saved evidence and
+call limit. An insufficient budget raises `ValueError` after preparation,
+before warmups or output creation. A successful collection still needs a
+separate review.
 
 ## What the plan records
 
@@ -234,11 +286,13 @@ limit, `collect` raises `ValueError` with the required and allowed counts
 before creating the output directory or calling either implementation. It never
 shortens a batch. A limit of zero blocks every valid plan.
 
-Both example collectors exit with code 2 before running the workload or
-creating a directory if you repeat an option that takes a value, such as
-`--out` or `--max-calls`.
+The repository examples [compare_events.py](../examples/compare_events.py)
+and [batch-processing/collect.py](../examples/batch-processing/collect.py)
+exit 2 if you repeat a value option or exceed the call limit.
+The [standalone script](#run-your-script-in-stages) also exits 2 for
+repeated value options. It leaves a budget error to Python, which prints
+the `ValueError` and exits 1.
 
-They also exit with code 2 if the schedule exceeds `--max-calls N`.
 For example, `--max-calls 12` permits either single phase below.
 Each invocation has its own limit. It does not bound elapsed
 time, preparation, encoding or work inside a callback. The limit stays

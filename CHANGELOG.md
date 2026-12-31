@@ -26,3 +26,4 @@
 - Identify changed plan fields and the first differing initial run when checking a saved batch.
 - Include selected runtime settings in the environment fingerprint with `build_plan(environment_bytes=...)`.
 - Hash large reference and output encodings incrementally with `reference_chunks` and `encode_chunks`.
+- Use `parse_collection_args` in your own Python script to select the output directory, phase and call limit.

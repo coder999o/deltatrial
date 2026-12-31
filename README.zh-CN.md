@@ -90,9 +90,10 @@ python3 -m deltatrial report .trials/events
 
 接入自己的任务时，替换输入、独立参考答案、编码器和两个被测函数。
 每个函数都要返回实际处理的记录数和完整输出。
-[采集指南](docs/collect.md)演示如何定位首个错误的 ID，
-以及如何直接[复验已保存的初测结果](docs/collect.md#confirm-a-saved-first-batch)，无需在两次采集之间改脚本。
-示例会在复验前[核对脚本内容](docs/collect.md#check-the-source-before-confirmation)，
+把[采集脚本](docs/collect.md#use-the-collector-in-your-own-project)复制到自己的项目，
+就能[分两次运行初测和复验](docs/collect.md#run-your-script-in-stages)，中途无需改脚本。
+指南还演示了如何[定位首个错误的 ID](docs/collect.md#locate-an-ordering-error)。
+示例会在复验前[核对 `compare_events.py` 的内容](docs/collect.md#check-the-source-before-confirmation)，
 避免把修改前后的两版代码混在同一次实验里。
 如果单次执行成本较高，可以[限制调用次数](docs/collect.md#limit-workload-calls)。
 采集前会把两种实现的预热和正式测量都计入预算。
