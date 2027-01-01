@@ -22,35 +22,34 @@ start at its root. Otherwise, clone the repository first.
 git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
 ```
 
-```sh
-python3 -m deltatrial demo
-```
+To keep the measurements, start with the commands below. For a quick
+look without saving them, run `python3 -m deltatrial demo` on its own.
+Both options use only the Python standard library.
 
-Compare the two rows. Both candidates can save time. **wrong** fails the
-balance check and earns **REJECTED**. **indexed** earns **VERIFIED** only if
-it preserves every balance and saves at least 20% in every pair. The demo
-measures both implementations locally and removes its temporary files.
-Exit 0 means the demonstration completed.
+## Save and review one run
 
-## Keep the evidence for review
-
-Add `--out` to keep the measurements behind the summary. This runs a new
-demo and saves both candidates in separate folders. Choose a new directory
-each time. The commands stop if collection fails, so a previous result
-cannot pass for a fresh one.
+Use a new directory. The first command prints a two-row summary and
+saves both trials. Exit 0 means the demo finished. The second command
+prints the report for **wrong**. Expect **REJECTED** and exit 1 because
+the balances are wrong.
 
 ```sh
 python3 -m deltatrial demo --out .trials &&
 python3 -m deltatrial report .trials/wrong
 ```
 
-**REJECTED** (exit 1) is the expected result. Even when the speed target
-shows **Met**, the **Correct** column shows **Fail**. The digest covers every
-balance, including [account 0](examples/batch-processing/), which received
-1,372 cents instead of −2,385.
+If collection fails, the report command won't run. If `.trials` already
+exists, choose a fresh name and use it in every command that follows.
 
-After a successful collection, review the indexed candidate from that
-same demo without running the workload again.
+In the report, each pair shows **Fail** under **Correct** even if it
+shows **Met** under **Speed target**. The report flags an output digest
+mismatch. To see which balance went wrong, look at the
+[ledger example](examples/batch-processing/). Account 0 received 1,372
+cents instead of −2,385.
+
+After a successful collection, review **indexed** from that same run.
+Compare the decision with the indexed row in the summary. This command
+reads the saved files without measuring again.
 
 ```sh
 python3 -m deltatrial report .trials/indexed
@@ -59,9 +58,9 @@ python3 -m deltatrial report .trials/indexed
 Start with the [median times for each batch](docs/decision-rules.md#compare-elapsed-times-across-batches).
 Both versions can slow down together while showing the same percentage
 reduction. Then check each pair under **Initial** and **Confirmation**.
-The example requires at least 20% less time in every pair across both
-batches. Timings depend on your machine. If a percentage rounds to
-the target but the pair misses it, the report shows
+**VERIFIED** requires correct balances and at least 20% less time in
+every pair across both batches. Timings depend on your machine. If a
+percentage rounds to the target but the pair misses it, the report shows
 [the gap in nanoseconds](docs/decision-rules.md#read-a-rounded-percentage).
 
 | Evidence | Decision |
@@ -72,6 +71,10 @@ the target but the pair misses it, the report shows
 | Initial checks pass, no confirmation yet | ELIGIBLE |
 | Only some initial pairs pass or a confirmation pair misses the target | INCONCLUSIVE |
 | Every pair passes both checks in both batches | VERIFIED |
+
+On your first try, could you explain why **wrong** was rejected?
+[Share feedback on the demo](CONTRIBUTING.md#first-run-feedback) without
+uploading any files.
 
 ## Review someone else's measurements
 

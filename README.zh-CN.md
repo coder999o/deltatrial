@@ -15,32 +15,31 @@ DeltaTrial 用独立参考答案核对记录数和完整输出摘要，再用两
 git clone https://github.com/coder999o/deltatrial.git && cd deltatrial
 ```
 
-```sh
-python3 -m deltatrial demo
-```
+要保存测量结果，请直接从下面的命令开始。只想看结果时，单独运行 `python3 -m deltatrial demo` 即可。
+两种方式都只用 Python 标准库。
 
-比较结果中的两行。**wrong** 即使更快，也会因错账被判为 **REJECTED**。
-**indexed** 需要余额全部正确且每对耗时至少降低 20%，才能获得 **VERIFIED**。
-演示只用 Python 标准库，在本机实测后自动清理临时文件。退出码 0 表示演示完成。
-
-## 保留证据以便复核
-
-给 `demo` 加上 `--out`，就能在新一轮实测中保存两种方案的结果。
-请指定一个尚不存在的目录。如果采集失败，下面的命令会停止，避免读到旧结果。
+## 保存并复核同一次演示
 
 示例处理 100 个账户的 10,000 笔模拟交易。错误版本把余额记到了下一个账户，
-交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。报告能指出哪次测量的摘要有误，
-具体错在哪个账户可查看[示例说明](examples/batch-processing/)。
+交易笔数、账户数和总额都没变。独立参考算法通过排序分组计算每个账户的余额。
+
+请使用尚不存在的目录。第一条命令显示两行摘要，保存两种方案的测量结果。退出码 0 表示演示完成。
+第二条命令读取 **wrong** 的记录并打印报告。由于余额有误，预期判定为 **REJECTED**，退出码为 1。
 
 ```sh
 python3 -m deltatrial demo --out .trials &&
 python3 -m deltatrial report .trials/wrong
 ```
 
-预期结果是 **REJECTED**，退出码为 1。即使速度一栏显示 **Met**，正确性一栏也会显示 **Fail**。
-例如，账户 0 的余额应为 −2,385 分，错误版本却算出了 1,372 分。
+如果采集失败，报告命令不会运行。如果 `.trials` 已存在，请换个新目录名，
+同时替换后续命令中的 `.trials`。
 
-采集成功后，直接复核同一次演示中按账户一次聚合的方案，无需重新运行。
+即使报告的 **Speed target** 一栏显示 **Met**，**Correct** 一栏也会显示 **Fail**。
+报告指出输出摘要不符。要看具体错账，请查看[示例说明](examples/batch-processing/)。
+账户 0 的余额应为 −2,385 分，错误版本却算出了 1,372 分。
+
+采集成功后，复核同一次演示中按账户一次聚合的 **indexed** 方案。
+下面的命令只读取已保存的文件。对照开头的两行摘要，检查判定是否一致。
 
 ```sh
 python3 -m deltatrial report .trials/indexed
@@ -48,7 +47,8 @@ python3 -m deltatrial report .trials/indexed
 
 先对比[两批测量的耗时中位数](docs/decision-rules.md#compare-elapsed-times-across-batches)。
 两种实现可能同时变慢，而节省的百分比保持不变。
-再看 **Initial**（初测）和 **Confirmation**（复验）下的每一对测量。示例要求每对都至少节省 20% 耗时。
+再看 **Initial**（初测）和 **Confirmation**（复验）下的每一对测量。
+只有余额全部正确且两批中每对耗时都至少降低 20%，才能获得 **VERIFIED**。
 运行时长取决于本机环境。如果四舍五入后的百分比看起来刚好达标，实际却没通过，
 报告会显示[还差多少纳秒](docs/decision-rules.md#read-a-rounded-percentage)。
 
@@ -60,6 +60,9 @@ python3 -m deltatrial report .trials/indexed
 | INCONCLUSIVE | 缺少数据、初测部分达标或复验未能重复收益 |
 | ELIGIBLE | 初测通过，仍需重新测量两版 |
 | VERIFIED | 两批数据均符合正确性和耗时要求 |
+
+第一次试用时，你能从报告中看出 **wrong** 为什么被拒绝吗？
+欢迎[反馈试用体验](CONTRIBUTING.md#first-run-feedback)，无需上传任何文件。
 
 ## 复核已有证据
 

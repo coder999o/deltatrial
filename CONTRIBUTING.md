@@ -1,5 +1,21 @@
 # Contributing
 
+## First-run feedback
+
+Tried the [ledger demo](README.md#save-and-review-one-run)? You can
+[open a public issue](https://github.com/coder999o/deltatrial/issues/new)
+in English, even if everything worked. A few sentences are enough.
+
+- Which step did you reach, and roughly how long did it take?
+- What did the report tell you about the two candidates?
+- Where, if anywhere, did you get stuck? What did you expect instead?
+
+Describe the bundled example in your own words. Leave out files, logs,
+paths, digests and personal details. For sensitive issues, follow the
+[security policy](SECURITY.md).
+
+## Code and documentation changes
+
 Run `python3 -m unittest discover -v` from the repository root with
 Python 3.11 or newer. Tests run locally with the standard library.
 Try the [ledger example](examples/batch-processing/) in a fresh directory.
