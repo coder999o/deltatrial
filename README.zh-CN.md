@@ -129,6 +129,8 @@ python3 -m deltatrial report combined --initial first
 一起替换输入、独立参考答案、编码器和两个被测函数。
 每个函数都要返回实际处理的记录数和完整输出。开始新实验前，更新实验计划中的版本标识、
 计时范围和耗时目标。已有基准脚本时，可以直接[复用采集参数](docs/collect.md#run-your-script-in-stages)。
+如果脚本从另一个模块导入被测函数，可以[同时记录两份源码的摘要](docs/collect.md#track-more-than-one-source-file)，
+以便在复验前发现改动。
 
 输入文件较大时，可以[分块读取文件来生成实验计划](docs/collect.md#read-a-large-input-in-chunks)，
 无需把整个文件读入内存。结果较大时，可以[分块编码参考结果和实测输出](docs/collect.md#encode-large-results-in-chunks)，

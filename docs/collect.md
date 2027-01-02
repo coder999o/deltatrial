@@ -67,6 +67,7 @@ options without preparing any data. When adapting the example, replace
 the functions, encoder, input and reference together.
 
 ```python
+from hashlib import sha256
 from pathlib import Path
 
 from deltatrial.arguments import parse_collection_args
@@ -77,9 +78,10 @@ def main():
     options = parse_collection_args()
     import compare_events as events
 
+    sources = (Path(__file__), Path(events.__file__))
     plan = build_plan(
         name="event-order", baseline="list-v1", candidate="dict-v1",
-        source_bytes=Path(events.__file__).read_bytes(),
+        source_bytes=b"".join(sha256(path.read_bytes()).digest() for path in sources),
         dataset_bytes=events.encode(events.EVENTS),
         reference_bytes=events.encode(events.EXPECTED),
         records=len(events.EVENTS), evaluator="ordered-ids-v1",
@@ -107,9 +109,10 @@ python3 -m deltatrial report trial-1
 for `collect`. Call it before preparing data. You can also pass a list
 of argument strings without the script name.
 
-Keep both files unchanged. The plan tracks the bytes of `compare_events.py`
-only. If you change `bench.py`, start a new comparison. Choose a fresh
-output directory for each run. Start with the initial batch.
+Keep both files unchanged. The example [checks both scripts](#track-more-than-one-source-file)
+because changing which function `bench.py` passes to `collect` can change
+the timed work even when `compare_events.py` stays the same. Choose a
+fresh output directory for each run. Start with the initial batch.
 
 ```sh
 python3 bench.py --out first-api --initial-only --max-calls 12 &&
@@ -250,8 +253,8 @@ def plan_for_file(path, **settings):
 ```
 
 The helper reads up to 1 MiB at a time before measurement. The plan
-contains the digest of the concatenated bytes. Changing chunk sizes leaves
-it unchanged. Include any delimiters in the data. DeltaTrial adds none.
+contains the digest of the concatenated bytes. Chunk sizes do not affect
+the dataset digest. Include any delimiters in the data. DeltaTrial adds none.
 Use the same fixed snapshot for both implementations and rebuild the plan
 from a fresh stream before confirmation. Reading the snapshot for the plan
 does not pass its contents to your functions.
@@ -283,8 +286,9 @@ Replace `reference_bytes=events.encode(events.EXPECTED)` with
 `reference_chunks=encode_ids(events.EXPECTED)` and `encode=events.encode`
 with `encode_chunks=encode_ids`. Leave the input and timing unchanged.
 For these integer IDs the concatenated bytes match the original compact
-JSON, including brackets and commas. Both forms give the same plan and
-output digests. Keep the same encoding across batches.
+JSON, including brackets and commas. The reference and measured output
+digests stay the same. Editing `bench.py` changes the [source snapshot](#track-more-than-one-source-file),
+so start a new trial and use the same encoder for both batches.
 
 The timed functions must still [finish their work](#keep-computation-inside-the-timer).
 Only the encoder may yield chunks. After each measurement, the collector
@@ -323,10 +327,24 @@ Keep a trusted copy of the original script. You can still review older
 trials. To confirm one, use the original trusted collector and matching
 plan. For revised code, start a new trial.
 
+### Track more than one source file
+
+The [two-file example](#use-the-collector-in-your-own-project) takes a
+32-byte SHA-256 digest of `bench.py`, then another of `compare_events.py`.
+It joins the two digests in that order and passes the resulting 64 bytes
+as `source_bytes`. Fixed-size digests preserve the boundary between files.
+If another module defines the evaluator, add its path to `sources` before
+the first batch and keep the same order for confirmation.
+
+An edit to either script changes `baseline`, `candidate` and
+`context.evaluator`. If you see those fields in a plan mismatch, compare
+both files with your original copies. Older versions of this example
+tracked only `compare_events.py`. Start a new trial when switching to the
+two-file snapshot. Existing evidence remains reviewable.
+
 The digest identifies only the supplied bytes. It cannot establish which
-code ran or cover dependencies outside the snapshot. For a workload spread
-across modules, use distinct revision IDs for the components and check
-their sources separately.
+code ran or cover dependencies outside the snapshot. Check the revisions
+of any other dependencies separately.
 
 ## Limit workload calls
 

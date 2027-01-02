@@ -151,6 +151,9 @@ Each function returns the processed count and completed output. Update
 the plan's version labels, timing boundary and target before starting a
 new comparison. If you already have a benchmark script, reuse the
 [collection options](docs/collect.md#run-your-script-in-stages) in it.
+If your script imports the functions from another module,
+[track both files](docs/collect.md#track-more-than-one-source-file)
+to catch edits between batches.
 
 For large input files, [build the plan in chunks](docs/collect.md#read-a-large-input-in-chunks)
 without loading the entire file into memory. For large results,
